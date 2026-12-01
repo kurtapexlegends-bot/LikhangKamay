@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 
 class SellerEntitlementService
 {
@@ -96,7 +97,7 @@ class SellerEntitlementService
             return null;
         }
 
-        if (isset($this->entitlementsCache[$user->id])) {
+        if (array_key_exists($user->id, $this->entitlementsCache)) {
             return $this->entitlementsCache[$user->id];
         }
 
@@ -226,7 +227,13 @@ class SellerEntitlementService
         $planService = app(\App\Services\SubscriptionPlanService::class);
 
         return [
-            'activeCount' => isset($seller->products_count) ? (int) $seller->products_count : $seller->products()->where('status', 'Active')->count(),
+            'activeCount' => isset($seller->products_count)
+                ? (int) $seller->products_count
+                : (int) Cache::remember(
+                    "seller_{$seller->id}_active_products_count",
+                    30,
+                    fn () => $seller->products()->where('status', 'Active')->count()
+                ),
             'limit' => $seller->getActiveProductLimit(),
             'tierKey' => $entitlements['tierKey'],
             'tierLabel' => $entitlements['tierLabel'],

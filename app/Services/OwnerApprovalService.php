@@ -205,6 +205,7 @@ class OwnerApprovalService
 
         $this->forgetPendingCountCache($seller->id);
         Cache::forget("user_{$seller->id}_unread_notif_count");
+        Cache::forget("user_{$seller->id}_unread_counts");
 
         if ($seller->id !== $requester->id) {
             rescue(fn () => $seller->notify(new TeamRequestSubmittedNotification($approval, $requester)));
@@ -219,6 +220,7 @@ class OwnerApprovalService
 
             foreach ($managers as $manager) {
                 Cache::forget("user_{$manager->id}_unread_notif_count");
+                Cache::forget("user_{$manager->id}_unread_counts");
                 rescue(fn () => $manager->notify(new TeamRequestSubmittedNotification($approval, $requester)));
             }
         }

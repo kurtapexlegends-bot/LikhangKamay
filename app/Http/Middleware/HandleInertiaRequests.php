@@ -36,6 +36,57 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $hasAcceptedCompliance = $user
+            ? ($user->isArtisan() ? $user->hasAcceptedComplianceTerms('seller_terms') : true)
+            : true;
+
+        $userUnreadCounts = null;
+        $getUserUnreadCounts = function () use ($user, &$userUnreadCounts): array {
+            if (!$user) {
+                return ['notifications' => 0, 'messages' => 0];
+            }
+
+            if ($userUnreadCounts !== null) {
+                return $userUnreadCounts;
+            }
+
+            return $userUnreadCounts = rescue(
+                fn () => Cache::remember("user_{$user->id}_unread_counts", 10, fn () => [
+                    'notifications' => $user->getUnreadNotificationsQuery()->count(),
+                    'messages' => \App\Models\Message::where('receiver_id', $user->id)
+                        ->where('is_read', \App\Casts\PostgresCompatibleBoolean::dbVal(false))
+                        ->count(),
+                ]),
+                ['notifications' => 0, 'messages' => 0],
+                false
+            );
+        };
+
+        $adminBadgeCounts = null;
+        $getAdminBadgeCounts = function () use ($user, &$adminBadgeCounts): array {
+            if (!$user || $user->role !== 'super_admin') {
+                return ['artisans' => 0, 'compliance' => 0, 'disputes' => 0];
+            }
+
+            if ($adminBadgeCounts !== null) {
+                return $adminBadgeCounts;
+            }
+
+            return $adminBadgeCounts = rescue(
+                fn () => Cache::remember('admin_dashboard_badge_counts', 15, fn () => [
+                    'artisans' => \App\Models\User::whereIn('role', ['artisan', 'supplier'])
+                        ->where('artisan_status', 'pending')
+                        ->whereNotNull('setup_completed_at')
+                        ->count(),
+                    'compliance' => \App\Models\FlaggedContent::where('status', 'pending')->count()
+                        + \App\Models\ReviewDispute::whereIn('status', ['pending', 'under_review'])->count(),
+                    'disputes' => \App\Models\Dispute::where('status', 'escalated')->count(),
+                ]),
+                ['artisans' => 0, 'compliance' => 0, 'disputes' => 0],
+                false
+            );
+        };
+
         return [
             ...parent::share($request),
             'auth' => [
@@ -66,9 +117,9 @@ class HandleInertiaRequests extends Middleware
                 'effectiveSellerId' => $user?->getEffectiveSellerId(),
                 'requiresPasswordChange' => $user?->requiresStaffPasswordChange() ?? false,
                 'requiresCheckoutFaceCheck' => $user?->requiresCheckoutFaceVerification() ?? false,
-                'hasAcceptedCompliance' => $user ? ($user->isArtisan() ? $user->hasAcceptedComplianceTerms('seller_terms') : true) : true,
+                'hasAcceptedCompliance' => $hasAcceptedCompliance,
             ],
-            'sellerCompliancePolicies' => fn () => ($user && $user->isArtisan() && !$user->hasAcceptedComplianceTerms('seller_terms'))
+            'sellerCompliancePolicies' => fn () => ($user && $user->isArtisan() && !$hasAcceptedCompliance)
                 ? app(\App\Services\PolicyService::class)->getSerializedActivePolicies([
                     \App\Models\PlatformPolicy::TYPE_SELLER_AGREEMENT,
                     \App\Models\PlatformPolicy::TYPE_SELLER_PRIVACY,
@@ -91,18 +142,12 @@ class HandleInertiaRequests extends Middleware
             'notifications' => Inertia::lazy(fn () => $user ? rescue(fn () => NotificationPresenter::presentCollection($user->getNotificationsQuery()->latest()->take(10)->get(), $user), [], false) : []),
             'hasMoreNotifications' => Inertia::lazy(fn () => $user ? rescue(fn () => $user->getNotificationsQuery()->count() > 10, false, false) : false),
             
-            // Shared counts evaluated on initial page load (micro-cached to prevent DB query spam on rapid navigation)
-            'unreadNotificationCount' => fn () => $user ? rescue(fn () => Cache::remember("user_{$user->id}_unread_notif_count", 10, fn () => $user->getUnreadNotificationsQuery()->count()), 0, false) : 0,
-            'unreadMessageCount' => fn () => $user ? rescue(fn () => Cache::remember("user_{$user->id}_unread_msg_count", 10, fn () => \App\Models\Message::where('receiver_id', $user->id)->where('is_read', \App\Casts\PostgresCompatibleBoolean::dbVal(false))->count()), 0, false) : 0,
-            'pendingArtisanCount' => fn () => $user && $user->role === 'super_admin' 
-                ? rescue(fn () => Cache::remember('admin_pending_artisan_count', 15, fn () => \App\Models\User::whereIn('role', ['artisan', 'supplier'])->where('artisan_status', 'pending')->whereNotNull('setup_completed_at')->count()), 0, false) 
-                : 0,
-            'pendingComplianceCount' => fn () => $user && $user->role === 'super_admin'
-                ? rescue(fn () => Cache::remember('admin_pending_compliance_count', 15, fn () => \App\Models\FlaggedContent::where('status', 'pending')->count() + \App\Models\ReviewDispute::whereIn('status', ['pending', 'under_review'])->count()), 0, false)
-                : 0,
-            'activeDisputesCount' => fn () => $user && $user->role === 'super_admin'
-                ? rescue(fn () => Cache::remember('admin_active_disputes_count', 15, fn () => \App\Models\Dispute::where('status', 'escalated')->count()), 0, false)
-                : 0,
+            // Shared counts evaluated on initial page load (coalesced into single cache lookups per actor)
+            'unreadNotificationCount' => fn () => $getUserUnreadCounts()['notifications'],
+            'unreadMessageCount' => fn () => $getUserUnreadCounts()['messages'],
+            'pendingArtisanCount' => fn () => $getAdminBadgeCounts()['artisans'],
+            'pendingComplianceCount' => fn () => $getAdminBadgeCounts()['compliance'],
+            'activeDisputesCount' => fn () => $getAdminBadgeCounts()['disputes'],
             'pendingApprovalsCount' => fn () => $user ? rescue(function () use ($user) {
                 $seller = $user->getEffectiveSeller();
                 if (!$seller || !$seller->isArtisan()) {

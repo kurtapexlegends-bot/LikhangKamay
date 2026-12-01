@@ -12,4 +12,16 @@ class PlatformVariable extends Model
         'type',
         'description',
     ];
+
+    protected static function booted(): void
+    {
+        $clearCache = static function (): void {
+            if (app()->bound('system.settings')) {
+                app('system.settings')->clearMemoryCache();
+            }
+        };
+
+        static::saved($clearCache);
+        static::deleted($clearCache);
+    }
 }

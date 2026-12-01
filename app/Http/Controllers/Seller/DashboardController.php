@@ -36,19 +36,15 @@ class DashboardController extends Controller
 
             $recentOrders = $this->getRecentOrders($userId, $request);
 
-            $pendingRequests = \App\Models\StockRequest::where('user_id', $userId)
-                ->where('status', 'pending')
-                ->count();
+            $stockRequestSummary = \App\Models\StockRequest::where('user_id', $userId)
+                ->selectRaw("
+                    SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_count,
+                    SUM(CASE WHEN status IN ('accounting_approved', 'ordered', 'partially_received', 'received', 'completed') THEN total_cost ELSE 0 END) as total_deductions
+                ")
+                ->first();
 
-            $totalDeductions = \App\Models\StockRequest::where('user_id', $userId)
-                ->whereIn('status', [
-                    'accounting_approved',
-                    'ordered',
-                    'partially_received',
-                    'received',
-                    'completed',
-                ])
-                ->sum('total_cost');
+            $pendingRequests = (int) ($stockRequestSummary->pending_count ?? 0);
+            $totalDeductions = (float) ($stockRequestSummary->total_deductions ?? 0);
 
             return Inertia::render('Seller/Layout/Dashboard', [
                 'metrics' => [

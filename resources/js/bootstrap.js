@@ -70,27 +70,25 @@ window.axios.interceptors.response.use(
     }
 );
 
-import Echo from 'laravel-echo';
-import Pusher from 'pusher-js';
-
-window.Pusher = Pusher;
-
 const echoEnv = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : {};
 const echoKey = echoEnv.VITE_REVERB_APP_KEY || echoEnv.VITE_PUSHER_APP_KEY;
 
 if (echoKey) {
-    try {
-        window.Echo = new Echo({
-            broadcaster: echoEnv.VITE_REVERB_APP_KEY ? 'reverb' : 'pusher',
-            key: echoKey,
-            wsHost: echoEnv.VITE_REVERB_APP_KEY ? (echoEnv.VITE_REVERB_HOST ?? window.location.hostname) : undefined,
-            wsPort: echoEnv.VITE_REVERB_APP_KEY ? (echoEnv.VITE_REVERB_PORT ?? 80) : undefined,
-            wssPort: echoEnv.VITE_REVERB_APP_KEY ? (echoEnv.VITE_REVERB_PORT ?? 443) : undefined,
-            forceTLS: echoEnv.VITE_REVERB_APP_KEY ? ((echoEnv.VITE_REVERB_SCHEME ?? 'https') === 'https') : true,
-            enabledTransports: echoEnv.VITE_REVERB_APP_KEY ? ['ws', 'wss'] : undefined,
-            cluster: echoEnv.VITE_REVERB_APP_KEY ? undefined : echoEnv.VITE_PUSHER_APP_CLUSTER,
+    Promise.all([import('laravel-echo'), import('pusher-js')])
+        .then(([{ default: Echo }, { default: Pusher }]) => {
+            window.Pusher = Pusher;
+            window.Echo = new Echo({
+                broadcaster: echoEnv.VITE_REVERB_APP_KEY ? 'reverb' : 'pusher',
+                key: echoKey,
+                wsHost: echoEnv.VITE_REVERB_APP_KEY ? (echoEnv.VITE_REVERB_HOST ?? window.location.hostname) : undefined,
+                wsPort: echoEnv.VITE_REVERB_APP_KEY ? (echoEnv.VITE_REVERB_PORT ?? 80) : undefined,
+                wssPort: echoEnv.VITE_REVERB_APP_KEY ? (echoEnv.VITE_REVERB_PORT ?? 443) : undefined,
+                forceTLS: echoEnv.VITE_REVERB_APP_KEY ? ((echoEnv.VITE_REVERB_SCHEME ?? 'https') === 'https') : true,
+                enabledTransports: echoEnv.VITE_REVERB_APP_KEY ? ['ws', 'wss'] : undefined,
+                cluster: echoEnv.VITE_REVERB_APP_KEY ? undefined : echoEnv.VITE_PUSHER_APP_CLUSTER,
+            });
+        })
+        .catch((e) => {
+            console.error('Failed to initialize Laravel Echo:', e);
         });
-    } catch (e) {
-        console.error('Failed to initialize Laravel Echo:', e);
-    }
 }

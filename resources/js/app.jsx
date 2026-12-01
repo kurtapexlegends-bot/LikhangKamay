@@ -6,7 +6,6 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import ErrorBoundary from '@/Components/ErrorBoundary';
-import { AnimatePresence } from 'framer-motion';
 import { scrollToFirstError } from '@/lib/formHelpers';
 
 import NetworkStatusBanner from '@/Components/Common/NetworkStatusBanner';
@@ -93,28 +92,42 @@ if (typeof document !== 'undefined') {
     });
 }
 
-import * as Sentry from "@sentry/react";
-
 const appName = import.meta.env.VITE_APP_NAME || 'LikhangKamay';
 
-Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN_PUBLIC,
-  integrations: [
-    Sentry.browserTracingIntegration(),
-    Sentry.replayIntegration(),
-  ],
-  ignoreErrors: [
-    "Cannot read properties of undefined (reading 'startTime')",
-    "Cannot read properties of undefined (reading 'M_ID')",
-    /Cannot read properties of undefined \(reading ['"]M_ID['"]\)/,
-    "reportAllChanges",
-  ],
-  // Performance Monitoring
-  tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
-  // Session Replay
-  replaysSessionSampleRate: import.meta.env.PROD ? 0.05 : 0.1,
-  replaysOnErrorSampleRate: 1.0,
-});
+// Defer Sentry SDK & Replay loading until after initial paint so 265KB+ telemetry never blocks FCP/TTI
+const initSentryDeferred = () => {
+    const dsn = import.meta.env.VITE_SENTRY_DSN_PUBLIC;
+    if (!dsn) return;
+
+    const loadSentry = () => {
+        import('@sentry/react')
+            .then((Sentry) => {
+                Sentry.init({
+                    dsn,
+                    integrations: [
+                        Sentry.browserTracingIntegration(),
+                        Sentry.replayIntegration(),
+                    ],
+                    ignoreErrors: [
+                        "Cannot read properties of undefined (reading 'startTime')",
+                        "Cannot read properties of undefined (reading 'M_ID')",
+                        /Cannot read properties of undefined \(reading ['"]M_ID['"]\)/,
+                        "reportAllChanges",
+                    ],
+                    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+                    replaysSessionSampleRate: import.meta.env.PROD ? 0.05 : 0.1,
+                    replaysOnErrorSampleRate: 1.0,
+                });
+            })
+            .catch(() => {});
+    };
+
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+        window.requestIdleCallback(loadSentry, { timeout: 2500 });
+    } else if (typeof window !== 'undefined') {
+        window.setTimeout(loadSentry, 1500);
+    }
+};
 
 // Suppress unhandled rejections from injected browser extension scripts (e.g. 200.js wallet probes)
 if (typeof window !== 'undefined') {
@@ -152,12 +165,12 @@ createInertiaApp({
             <ErrorBoundary>
                 <ToastProvider>
                     <NetworkStatusBanner />
-                    <AnimatePresence mode="wait" initial={false}>
-                        <App {...props} />
-                    </AnimatePresence>
+                    <App {...props} />
                 </ToastProvider>
             </ErrorBoundary>
         );
+
+        initSentryDeferred();
     },
     progress: {
         color: '#a65638',

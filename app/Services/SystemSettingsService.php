@@ -8,14 +8,25 @@ use Illuminate\Support\Facades\Cache;
 class SystemSettingsService
 {
     /**
+     * Request-scoped in-memory memoization to avoid repeated database cache round-trips.
+     *
+     * @var array<string, array{value: string, type: string}>|null
+     */
+    protected ?array $memoizedSettings = null;
+
+    /**
      * Get all platform settings cached.
      *
      * @return array<string, array{value: string, type: string}>
      */
     protected function getAllSettings(): array
     {
+        if ($this->memoizedSettings !== null) {
+            return $this->memoizedSettings;
+        }
+
         try {
-            return Cache::remember('all_platform_settings', 3600, function () {
+            return $this->memoizedSettings = Cache::remember('all_platform_settings', 3600, function () {
                 return PlatformVariable::all()->mapWithKeys(function ($variable) {
                     return [$variable->key => [
                         'value' => $variable->value,
@@ -58,6 +69,7 @@ class SystemSettingsService
             ]
         );
 
+        $this->memoizedSettings = null;
         Cache::forget('all_platform_settings');
         Cache::forget("platform_setting_{$key}");
         
@@ -67,6 +79,14 @@ class SystemSettingsService
         }
 
         return $variable;
+    }
+
+    /**
+     * Clear the in-memory request cache.
+     */
+    public function clearMemoryCache(): void
+    {
+        $this->memoizedSettings = null;
     }
 
     /**

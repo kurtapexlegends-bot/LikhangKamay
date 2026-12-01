@@ -12,9 +12,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton('system.settings', function ($app) {
+        $this->app->scoped('system.settings', function ($app) {
             return new \App\Services\SystemSettingsService();
         });
+
+        $this->app->scoped(\App\Services\SellerEntitlementService::class);
     }
 
     /**

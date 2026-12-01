@@ -47,6 +47,7 @@ class ProductObserver
         if ($product->user_id) {
             Cache::forget("seller_{$product->user_id}_products");
             Cache::forget("seller_{$product->user_id}_best_sellers");
+            Cache::forget("seller_{$product->user_id}_active_products_count");
         }
     }
 }

@@ -5,8 +5,6 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
-use App\Models\User;
 
 class UpdateLastSeen
 {
@@ -17,19 +15,15 @@ class UpdateLastSeen
     {
         try {
             if (Auth::check()) {
+                /** @var \App\Models\User $user */
                 $user = Auth::user();
-                $cacheKey = 'user-is-online-' . $user->id;
 
-                // Update only if cache expired (expires every 15 minutes or so)
-                if (!Cache::has($cacheKey)) {
-                    $user->last_seen_at = now();
-                    $user->save(); // Save to DB
-
-                    // Cache for 15 minutes to prevent DB spam
-                    Cache::put($cacheKey, true, now()->addMinutes(15));
+                // Check hydrated last_seen_at in memory instead of hitting the cache table on every request
+                if ($user->last_seen_at === null || $user->last_seen_at->lt(now()->subMinutes(15))) {
+                    $user->forceFill(['last_seen_at' => now()])->saveQuietly();
                 }
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Silently fail to keep the app running even if DB is unstable
         }
 
