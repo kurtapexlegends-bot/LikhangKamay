@@ -10,7 +10,7 @@ import { AnimatePresence } from 'framer-motion';
 export { PLANS, PLAN_CONFIG };
 
 export function PlanModal({ isOpen, onClose, currentTier, canManagePlan = true }) {
-    const { sellerSubscription } = usePage().props;
+    const { sellerSubscription, auth } = usePage().props;
     const [isVisible, setIsVisible] = useState(false);
     const [isAnimating, setIsAnimating] = useState(false);
     const [hoveredPlan, setHoveredPlan] = useState(null);
@@ -127,8 +127,8 @@ export function PlanModal({ isOpen, onClose, currentTier, canManagePlan = true }
     if (!isOpen && !isVisible) return null;
 
     const currentIndex = PLANS.findIndex((plan) => plan.id === currentTier);
-    const isOnTrial = Boolean(sellerSubscription?.isOnTrial ?? usePage().props?.auth?.user?.is_on_trial);
-    const trialDaysRemaining = sellerSubscription?.trialDaysRemaining ?? usePage().props?.auth?.user?.trial_days_remaining ?? 14;
+    const isOnTrial = Boolean(sellerSubscription?.isOnTrial ?? auth?.user?.is_on_trial);
+    const trialDaysRemaining = sellerSubscription?.trialDaysRemaining ?? auth?.user?.trial_days_remaining ?? 14;
     const activeCount = sellerSubscription?.activeCount ?? 0;
     const draftCount = pendingDowngrade ? Math.max(0, activeCount - pendingDowngrade.limit) : 0;
     const showsEliteStandardWarning = currentTier === 'super_premium' && pendingDowngrade?.id === 'free';

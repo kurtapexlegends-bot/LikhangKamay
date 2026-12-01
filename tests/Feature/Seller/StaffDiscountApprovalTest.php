@@ -68,7 +68,7 @@ class StaffDiscountApprovalTest extends TestCase
         StaffAttendanceSession::create([
             'staff_user_id' => $this->staffManager->id,
             'seller_owner_id' => $this->owner->id,
-            'attendance_date' => now(config('app.timezone'))->toDateString(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now(config('app.timezone'))->subHour(),
             'last_heartbeat_at' => now(config('app.timezone')),
             'worked_minutes' => 60,
@@ -99,7 +99,7 @@ class StaffDiscountApprovalTest extends TestCase
         StaffAttendanceSession::create([
             'staff_user_id' => $this->standardStaff->id,
             'seller_owner_id' => $this->owner->id,
-            'attendance_date' => now(config('app.timezone'))->toDateString(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now(config('app.timezone'))->subHour(),
             'last_heartbeat_at' => now(config('app.timezone')),
             'worked_minutes' => 60,

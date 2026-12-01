@@ -99,7 +99,7 @@ class LiveTransactionFlowTest extends TestCase
             'staff_user_id' => $driverUser->id,
             'seller_owner_id' => $artisan->id,
             'employee_id' => $driverEmployee->id,
-            'attendance_date' => Carbon::today(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now()->subMinutes(10),
             'clock_out_at' => null,
         ]);

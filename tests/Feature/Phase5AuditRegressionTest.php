@@ -29,7 +29,7 @@ class Phase5AuditRegressionTest extends TestCase
             'staff_user_id' => $staff->id,
             'seller_owner_id' => $owner->id,
             'employee_id' => $employee->id,
-            'attendance_date' => now(config('app.timezone'))->toDateString(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now(config('app.timezone'))->subHour(),
             'worked_minutes' => 0,
         ]);

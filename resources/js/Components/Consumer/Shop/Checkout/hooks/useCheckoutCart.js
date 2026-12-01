@@ -109,7 +109,7 @@ export default function useCheckoutCart(incomingItems = [], addToast) {
                 data: { id: itemKey },
                 preserveScroll: false,
                 onSuccess: () => {
-                    window.location.href = route('cart.index');
+                    router.visit(route('cart.index'));
                 },
             });
             return;

@@ -13,6 +13,14 @@ export function getVehicleIcon(vehicleType) {
     return Truck;
 }
 
+function renderVehicleIcon(vehicleType, size = 15) {
+    const raw = String(vehicleType || '').toLowerCase();
+    if (raw.includes('bike') || raw.includes('bicycle')) return <Bike size={size} />;
+    if (raw.includes('motor') || raw.includes('scooter')) return <Motorbike size={size} />;
+    if (raw.includes('sedan') || raw.includes('car')) return <Car size={size} />;
+    return <Truck size={size} />;
+}
+
 export default function CourierTrackingCard({ order, isExpanded: controlledExpanded, onToggle }) {
     const { addToast } = useToast() || {};
     const [copiedPhoneType, setCopiedPhoneType] = useState(null);
@@ -55,7 +63,6 @@ export default function CourierTrackingCard({ order, isExpanded: controlledExpan
     const driverName = delivery.driver_name || 'Studio Courier';
     const vehiclePlate = delivery.vehicle_plate_number;
     const driverPhone = delivery.driver_phone;
-    const VehicleIcon = getVehicleIcon(delivery.vehicle_type || order.recommended_vehicle);
 
     return (
         <div className="rounded-xl border border-stone-200/80 bg-stone-50/70 overflow-hidden shadow-2xs transition-colors hover:border-clay-300">
@@ -66,7 +73,7 @@ export default function CourierTrackingCard({ order, isExpanded: controlledExpan
                     className="flex items-start gap-2.5 min-w-0 flex-1 cursor-pointer select-none"
                 >
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-clay-100 text-clay-700 border border-clay-200/80 mt-0.5 shadow-2xs">
-                        <VehicleIcon size={15} />
+                        {renderVehicleIcon(delivery.vehicle_type || order.recommended_vehicle, 15)}
                     </div>
                     <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">

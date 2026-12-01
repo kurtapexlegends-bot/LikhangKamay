@@ -146,7 +146,7 @@ export default function ProductReviewsSection({
                                                         SELLER REPLY
                                                     </span>
                                                 </div>
-                                                <div className="text-[13px] text-stone-700 leading-relaxed prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: review.seller_reply }} />
+                                                <div className="text-[13px] text-stone-700 leading-relaxed whitespace-pre-line">{review.seller_reply}</div>
                                             </div>
                                         )}
                                     </div>

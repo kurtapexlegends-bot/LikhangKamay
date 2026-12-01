@@ -145,7 +145,7 @@ class InHouseDispatchTest extends TestCase
             'staff_user_id' => $driverUser1->id,
             'seller_owner_id' => $this->premiumSeller->id,
             'employee_id' => $driver1->id,
-            'attendance_date' => Carbon::today(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now()->subHours(2),
             'clock_out_at' => null, // open session!
         ]);
@@ -203,7 +203,7 @@ class InHouseDispatchTest extends TestCase
             'staff_user_id' => $driverUser->id,
             'seller_owner_id' => $this->premiumSeller->id,
             'employee_id' => $driver->id,
-            'attendance_date' => Carbon::today(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now()->subHour(),
             'clock_out_at' => null,
         ]);
@@ -297,7 +297,7 @@ class InHouseDispatchTest extends TestCase
             'staff_user_id' => $driverUser->id,
             'seller_owner_id' => $this->premiumSeller->id,
             'employee_id' => $driver->id,
-            'attendance_date' => Carbon::today(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now()->subMinutes(30),
             'clock_out_at' => null,
         ]);
@@ -425,7 +425,7 @@ class InHouseDispatchTest extends TestCase
             'staff_user_id' => $presetDriverUser->id,
             'seller_owner_id' => $this->premiumSeller->id,
             'employee_id' => $presetDriver->id,
-            'attendance_date' => Carbon::today(),
+            'attendance_date' => now(config('app.workshop_timezone'))->toDateString(),
             'clock_in_at' => now()->subMinutes(45),
             'clock_out_at' => null,
         ]);

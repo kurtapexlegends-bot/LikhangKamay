@@ -131,7 +131,12 @@ export default function Footer() {
                         <h4 className="font-bold text-gray-900 mb-2 md:mb-4 uppercase tracking-wider text-[11px] md:text-xs">Contact Us</h4>
                         <div className="flex flex-wrap md:flex-col gap-x-5 gap-y-1.5 md:gap-3 text-gray-500 text-xs">
                             {platform.contact?.email && (
-                                <a href={`mailto:${platform.contact.email}`} className="flex items-center gap-1.5 hover:text-clay-600 transition">
+                                <a
+                                    href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(platform.contact.email)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center gap-1.5 hover:text-clay-600 transition"
+                                >
                                     <Mail size={13} className="text-stone-400 shrink-0" />
                                     <span className="truncate">{platform.contact.email}</span>
                                 </a>

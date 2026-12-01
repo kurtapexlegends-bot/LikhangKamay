@@ -1,5 +1,5 @@
 import React from 'react';
-import { router, Link } from '@inertiajs/react';
+import { router, Link, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
     Lock, 
@@ -34,6 +34,8 @@ export default function SubscriptionPaywallGate({
     daysRemaining = null,
     formattedExpirationDate = null,
 }) {
+    const supportEmail = usePage().props?.platform?.contact?.email || 'likhangkamaybusiness@gmail.com';
+    const supportGmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(supportEmail)}`;
     const handleLogout = () => {
         router.post(route('logout'));
     };
@@ -182,7 +184,7 @@ export default function SubscriptionPaywallGate({
             {/* Subtle Footer */}
             <footer className="border-t border-stone-200/70 bg-white py-4 px-6 text-center">
                 <p className="text-xs text-stone-500 font-medium">
-                    Need assistance or billing support? Reach our support team at <a href="mailto:support@likhangkamay.com" className="font-bold text-stone-800 underline hover:text-stone-900">support@likhangkamay.com</a>
+                    Need assistance or billing support? Reach our support team at <a href={supportGmailUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-stone-800 underline hover:text-stone-900">{supportEmail}</a>
                 </p>
             </footer>
         </div>

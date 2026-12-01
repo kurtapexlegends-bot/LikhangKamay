@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class CleanProductionCatalog extends Command
 {
@@ -46,15 +47,18 @@ class CleanProductionCatalog extends Command
         ];
 
         $archivedCount = 0;
+        $likeOperator = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'like';
 
-        Product::withTrashed()->whereIn('sku', $skusToArchive)->get()->each(function (Product $product) use (&$archivedCount) {
-            $product->update([
-                'status' => 'Archived',
-                'is_sponsored' => false,
-                'sponsored_until' => null,
-            ]);
-            $product->delete();
-            $archivedCount++;
+        Product::withTrashed()->whereIn('sku', $skusToArchive)->chunkById(50, function ($products) use (&$archivedCount) {
+            foreach ($products as $product) {
+                $product->update([
+                    'status' => 'Archived',
+                    'is_sponsored' => false,
+                    'sponsored_until' => null,
+                ]);
+                $product->delete();
+                $archivedCount++;
+            }
         });
 
         $testNamePatterns = [
@@ -65,14 +69,16 @@ class CleanProductionCatalog extends Command
         ];
 
         foreach ($testNamePatterns as $pattern) {
-            Product::withTrashed()->where('name', 'like', $pattern)->get()->each(function (Product $product) use (&$archivedCount) {
-                $product->update([
-                    'status' => 'Archived',
-                    'is_sponsored' => false,
-                    'sponsored_until' => null,
-                ]);
-                $product->delete();
-                $archivedCount++;
+            Product::withTrashed()->where('name', $likeOperator, $pattern)->chunkById(50, function ($products) use (&$archivedCount) {
+                foreach ($products as $product) {
+                    $product->update([
+                        'status' => 'Archived',
+                        'is_sponsored' => false,
+                        'sponsored_until' => null,
+                    ]);
+                    $product->delete();
+                    $archivedCount++;
+                }
             });
         }
 
@@ -84,10 +90,12 @@ class CleanProductionCatalog extends Command
         ];
 
         foreach ($testShopPatterns as $pattern) {
-            User::withTrashed()->where('role', 'artisan')->where('shop_name', 'like', $pattern)->get()->each(function (User $user) use (&$userCount) {
-                $user->update(['artisan_status' => 'rejected']);
-                $user->delete();
-                $userCount++;
+            User::withTrashed()->where('role', 'artisan')->where('shop_name', $likeOperator, $pattern)->chunkById(50, function ($users) use (&$userCount) {
+                foreach ($users as $user) {
+                    $user->update(['artisan_status' => 'rejected']);
+                    $user->delete();
+                    $userCount++;
+                }
             });
         }
 
@@ -95,9 +103,11 @@ class CleanProductionCatalog extends Command
             'test.artisan@likhangkamay.local',
             'test.buyer@likhangkamay.local',
             'test.driver@likhangkamay.local',
-        ])->get()->each(function (User $user) use (&$userCount) {
-            $user->delete();
-            $userCount++;
+        ])->chunkById(50, function ($users) use (&$userCount) {
+            foreach ($users as $user) {
+                $user->delete();
+                $userCount++;
+            }
         });
 
         // Flush all catalog caches

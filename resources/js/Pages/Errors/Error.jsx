@@ -1,9 +1,11 @@
 /* global route */
 import React, { useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Compass, AlertTriangle, Lock, Search, ShoppingBag, Home, RefreshCw } from 'lucide-react';
 
 export default function ErrorPage({ status = 404, message = null }) {
+    const supportEmail = usePage()?.props?.platform?.contact?.email || 'likhangkamaybusiness@gmail.com';
+    const supportGmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(supportEmail)}`;
     const [searchTerm, setSearchTerm] = useState('');
 
     const safeRoute = (name, params) => {
@@ -169,7 +171,7 @@ export default function ErrorPage({ status = 404, message = null }) {
                 {/* Footer */}
                 <footer className="w-full max-w-5xl mx-auto py-4 text-center border-t border-stone-200/60 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-stone-500">
                     <p>© {new Date().getFullYear()} LikhangKamay. Handcrafted with pride in the Philippines.</p>
-                    <p>Need assistance? Contact <a href="mailto:likhangkamaybusiness@gmail.com" className="font-semibold text-stone-700 hover:text-clay-600 underline decoration-stone-300">likhangkamaybusiness@gmail.com</a></p>
+                    <p>Need assistance? Contact <a href={supportGmailUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-stone-700 hover:text-clay-600 underline decoration-stone-300">{supportEmail}</a></p>
                 </footer>
             </div>
         </>
