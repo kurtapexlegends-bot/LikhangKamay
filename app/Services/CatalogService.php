@@ -199,6 +199,72 @@ class CatalogService
     }
 
     /**
+     * Batch-fetch all homepage sections in a single database cache round-trip when warm.
+     *
+     * @return array{sponsoredProducts: array, featuredProducts: array, topSellers: array, categories: array}
+     */
+    public function getHomePageData(): array
+    {
+        $cached = Cache::many([
+            'home_sponsored_products',
+            'home_featured_products_pool',
+            'home_top_sellers',
+            'home_categories',
+        ]);
+
+        $sponsoredProducts = is_array($cached['home_sponsored_products'] ?? null)
+            ? $cached['home_sponsored_products']
+            : $this->getSponsoredProducts();
+
+        $sponsoredIds = array_column($sponsoredProducts, 'id');
+
+        if (is_array($cached['home_featured_products_pool'] ?? null)) {
+            $pool = $cached['home_featured_products_pool'];
+            $sponsoredSet = array_flip($sponsoredIds);
+            $featuredProducts = [];
+
+            foreach ($pool as $product) {
+                $isSponsored = $product->is_sponsored && $product->sponsored_until && \Carbon\Carbon::parse($product->sponsored_until)->isFuture();
+                if (!isset($sponsoredSet[$product->id]) && !$isSponsored) {
+                    $featuredProducts[] = $this->formatProductForHome($product);
+                }
+                if (count($featuredProducts) >= 12) {
+                    break;
+                }
+            }
+
+            if (empty($featuredProducts) && !empty($sponsoredIds)) {
+                foreach ($pool as $product) {
+                    if (count($featuredProducts) >= 12) {
+                        break;
+                    }
+                    $formatted = $this->formatProductForHome($product);
+                    if (!in_array($formatted['id'], array_column($featuredProducts, 'id'))) {
+                        $featuredProducts[] = $formatted;
+                    }
+                }
+            }
+        } else {
+            $featuredProducts = $this->getFeaturedProducts($sponsoredIds);
+        }
+
+        $topSellers = is_array($cached['home_top_sellers'] ?? null)
+            ? $cached['home_top_sellers']
+            : $this->getTopSellers();
+
+        $categories = is_array($cached['home_categories'] ?? null)
+            ? $cached['home_categories']
+            : $this->getCategories();
+
+        return [
+            'sponsoredProducts' => $sponsoredProducts,
+            'featuredProducts' => $featuredProducts,
+            'topSellers' => $topSellers,
+            'categories' => $categories,
+        ];
+    }
+
+    /**
      * Get recent products from shops the authenticated user follows.
      */
     public function getFollowedShopsProducts(?User $user, int $limit = 8): array
@@ -395,89 +461,111 @@ class CatalogService
      */
     public function getCatalogMetadata(): array
     {
-        $locations = Cache::remember('catalog_locations', 3600, function () {
-            return User::whereHas('products', fn ($q) => $q->approved()->retailOnly())
-                ->whereNotNull('city')
-                ->distinct()
-                ->pluck('city')
-                ->filter()
-                ->values()
-                ->toArray();
-        });
+        // Batch-fetch all 6 metadata keys in ONE database cache query instead of 6 sequential round-trips
+        $cached = Cache::many([
+            'catalog_locations',
+            'catalog_materials',
+            'catalog_categories',
+            'catalog_category_counts',
+            'catalog_material_counts',
+            'catalog_location_counts',
+        ]);
 
-        $materials = Cache::remember('catalog_materials', 3600, function () {
-            return Product::approved()
-                ->retailOnly()
-                ->whereNotNull('clay_type')
-                ->distinct()
-                ->pluck('clay_type')
-                ->filter()
-                ->values()
-                ->toArray();
-        });
+        $locations = is_array($cached['catalog_locations'] ?? null)
+            ? $cached['catalog_locations']
+            : Cache::remember('catalog_locations', 3600, function () {
+                return User::whereHas('products', fn ($q) => $q->approved()->retailOnly())
+                    ->whereNotNull('city')
+                    ->distinct()
+                    ->pluck('city')
+                    ->filter()
+                    ->values()
+                    ->toArray();
+            });
 
-        $categories = Cache::remember('catalog_categories', 86400, function () {
-            return ['All', ...Category::orderBy('name')->pluck('name')->toArray()];
-        });
+        $materials = is_array($cached['catalog_materials'] ?? null)
+            ? $cached['catalog_materials']
+            : Cache::remember('catalog_materials', 3600, function () {
+                return Product::approved()
+                    ->retailOnly()
+                    ->whereNotNull('clay_type')
+                    ->distinct()
+                    ->pluck('clay_type')
+                    ->filter()
+                    ->values()
+                    ->toArray();
+            });
 
-        $categoryCounts = Cache::remember('catalog_category_counts', 3600, function () {
-            $counts = Product::approved()
-                ->retailOnly()
-                ->whereHas('user', function ($q) {
-                    $q->where('role', 'artisan')
-                      ->where('artisan_status', 'approved')
-                      ->activeSubscription()
-                      ->whereHas('complianceAgreements', function ($cq) {
-                          $cq->where('document_type', 'seller_terms');
-                      });
-                })
-                ->selectRaw('category, COUNT(*) as aggregate')
-                ->groupBy('category')
-                ->pluck('aggregate', 'category')
-                ->toArray();
+        $categories = is_array($cached['catalog_categories'] ?? null)
+            ? $cached['catalog_categories']
+            : Cache::remember('catalog_categories', 86400, function () {
+                return ['All', ...Category::orderBy('name')->pluck('name')->toArray()];
+            });
 
-            $total = array_sum($counts);
-            return array_merge(['All' => $total], $counts);
-        });
+        $categoryCounts = is_array($cached['catalog_category_counts'] ?? null)
+            ? $cached['catalog_category_counts']
+            : Cache::remember('catalog_category_counts', 3600, function () {
+                $counts = Product::approved()
+                    ->retailOnly()
+                    ->whereHas('user', function ($q) {
+                        $q->where('role', 'artisan')
+                          ->where('artisan_status', 'approved')
+                          ->activeSubscription()
+                          ->whereHas('complianceAgreements', function ($cq) {
+                              $cq->where('document_type', 'seller_terms');
+                          });
+                    })
+                    ->selectRaw('category, COUNT(*) as aggregate')
+                    ->groupBy('category')
+                    ->pluck('aggregate', 'category')
+                    ->toArray();
 
-        $materialCounts = Cache::remember('catalog_material_counts', 3600, function () {
-            return Product::approved()
-                ->retailOnly()
-                ->whereHas('user', function ($q) {
-                    $q->where('role', 'artisan')
-                      ->where('artisan_status', 'approved')
-                      ->activeSubscription()
-                      ->whereHas('complianceAgreements', function ($cq) {
-                          $cq->where('document_type', 'seller_terms');
-                      });
-                })
-                ->whereNotNull('clay_type')
-                ->where('clay_type', '!=', '')
-                ->selectRaw('clay_type, COUNT(*) as aggregate')
-                ->groupBy('clay_type')
-                ->pluck('aggregate', 'clay_type')
-                ->toArray();
-        });
+                $total = array_sum($counts);
+                return array_merge(['All' => $total], $counts);
+            });
 
-        $locationCounts = Cache::remember('catalog_location_counts', 3600, function () {
-            return Product::approved()
-                ->retailOnly()
-                ->whereHas('user', function ($q) {
-                    $q->where('role', 'artisan')
-                      ->where('artisan_status', 'approved')
-                      ->activeSubscription()
-                      ->whereHas('complianceAgreements', function ($cq) {
-                          $cq->where('document_type', 'seller_terms');
-                      });
-                })
-                ->join('users', 'products.user_id', '=', 'users.id')
-                ->whereNotNull('users.city')
-                ->where('users.city', '!=', '')
-                ->selectRaw('users.city, COUNT(*) as aggregate')
-                ->groupBy('users.city')
-                ->pluck('aggregate', 'users.city')
-                ->toArray();
-        });
+        $materialCounts = is_array($cached['catalog_material_counts'] ?? null)
+            ? $cached['catalog_material_counts']
+            : Cache::remember('catalog_material_counts', 3600, function () {
+                return Product::approved()
+                    ->retailOnly()
+                    ->whereHas('user', function ($q) {
+                        $q->where('role', 'artisan')
+                          ->where('artisan_status', 'approved')
+                          ->activeSubscription()
+                          ->whereHas('complianceAgreements', function ($cq) {
+                              $cq->where('document_type', 'seller_terms');
+                          });
+                    })
+                    ->whereNotNull('clay_type')
+                    ->where('clay_type', '!=', '')
+                    ->selectRaw('clay_type, COUNT(*) as aggregate')
+                    ->groupBy('clay_type')
+                    ->pluck('aggregate', 'clay_type')
+                    ->toArray();
+            });
+
+        $locationCounts = is_array($cached['catalog_location_counts'] ?? null)
+            ? $cached['catalog_location_counts']
+            : Cache::remember('catalog_location_counts', 3600, function () {
+                return Product::approved()
+                    ->retailOnly()
+                    ->whereHas('user', function ($q) {
+                        $q->where('role', 'artisan')
+                          ->where('artisan_status', 'approved')
+                          ->activeSubscription()
+                          ->whereHas('complianceAgreements', function ($cq) {
+                              $cq->where('document_type', 'seller_terms');
+                          });
+                    })
+                    ->join('users', 'products.user_id', '=', 'users.id')
+                    ->whereNotNull('users.city')
+                    ->where('users.city', '!=', '')
+                    ->selectRaw('users.city, COUNT(*) as aggregate')
+                    ->groupBy('users.city')
+                    ->pluck('aggregate', 'users.city')
+                    ->toArray();
+            });
 
         return [
             'locations' => $locations,

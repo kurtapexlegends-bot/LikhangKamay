@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Check, X, Info, AlertTriangle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 
 const ToastContext = createContext();
 
@@ -69,11 +68,9 @@ export function ToastProvider({ children }) {
             {children}
             {/* Toast Container */}
             <div className="pointer-events-none fixed top-3 inset-x-3 sm:inset-x-auto sm:top-6 sm:right-6 z-[300] flex max-w-full sm:max-w-md flex-col gap-2">
-                <AnimatePresence>
-                    {toasts.map(toast => (
-                        <ToastItem key={toast.id} toast={toast} onRemove={removeToast} />
-                    ))}
-                </AnimatePresence>
+                {toasts.map(toast => (
+                    <ToastItem key={toast.id} toast={toast} onRemove={removeToast} />
+                ))}
             </div>
         </ToastContext.Provider>
     );
@@ -133,13 +130,8 @@ function ToastItem({ toast, onRemove }) {
     const config = statusConfig[toast.type] || statusConfig.info;
 
     return (
-        <motion.div
-            layout
-            initial={{ opacity: 0, y: -15, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.94, transition: { duration: 0.15 } }}
-            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="pointer-events-auto relative flex items-center gap-2.5 sm:gap-3 rounded-xl sm:rounded-2xl p-2.5 sm:px-4 sm:py-3 bg-white/98 border border-stone-200/90 text-stone-900 shadow-xl shadow-stone-900/10 backdrop-blur-xl ring-1 ring-black/5 overflow-hidden w-full sm:min-w-[320px]"
+        <div
+            className="pointer-events-auto relative flex items-center gap-2.5 sm:gap-3 rounded-xl sm:rounded-2xl p-2.5 sm:px-4 sm:py-3 bg-white/98 border border-stone-200/90 text-stone-900 shadow-xl shadow-stone-900/10 backdrop-blur-xl ring-1 ring-black/5 overflow-hidden w-full sm:min-w-[320px] animate-in fade-in slide-in-from-top-2 duration-200"
         >
             <div className={`shrink-0 w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center ${config.iconBg}`}>
                 {config.icon}
@@ -179,6 +171,6 @@ function ToastItem({ toast, onRemove }) {
                     style={{ animationDuration: `${toast.duration}ms` }}
                 />
             </div>
-        </motion.div>
+        </div>
     );
 }

@@ -49,18 +49,33 @@ class VehicleTypeResolver
 
         $itemsList = $items instanceof Collection ? $items->all() : $items;
 
-        // Fetch live product records if missing weight or category
-        $productIds = collect($itemsList)
-            ->pluck('id')
-            ->merge(collect($itemsList)->pluck('product_id'))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        // Reuse already eager-loaded product relations to avoid N+1 queries on order lists
+        $productMap = collect();
+        $missingProductIds = [];
 
-        $productMap = !empty($productIds)
-            ? Product::whereIn('id', $productIds)->get()->keyBy('id')
-            : collect();
+        foreach ($itemsList as $item) {
+            if (!is_array($item) && is_object($item) && method_exists($item, 'relationLoaded') && $item->relationLoaded('product') && $item->product) {
+                $productMap->put($item->product->id, $item->product);
+                continue;
+            }
+
+            if (is_array($item) && isset($item['weight']) && is_numeric($item['weight']) && (float) $item['weight'] > 0) {
+                continue;
+            }
+
+            $pid = is_array($item)
+                ? ($item['id'] ?? ($item['product_id'] ?? null))
+                : ($item->product_id ?? ($item->id ?? null));
+
+            if ($pid && !$productMap->has($pid)) {
+                $missingProductIds[$pid] = $pid;
+            }
+        }
+
+        if (!empty($missingProductIds)) {
+            $fetched = Product::whereIn('id', array_values($missingProductIds))->get()->keyBy('id');
+            $productMap = $productMap->union($fetched);
+        }
 
         foreach ($itemsList as $item) {
             $productId = is_array($item)
@@ -71,7 +86,9 @@ class VehicleTypeResolver
                 ? max(1, (int) ($item['qty'] ?? ($item['quantity'] ?? 1)))
                 : max(1, (int) ($item->quantity ?? ($item->qty ?? 1)));
 
-            $product = $productId ? $productMap->get($productId) : null;
+            $product = (!is_array($item) && is_object($item) && method_exists($item, 'relationLoaded') && $item->relationLoaded('product'))
+                ? $item->product
+                : ($productId ? $productMap->get($productId) : null);
 
             $unitWeight = null;
             $isB2B = (bool) (

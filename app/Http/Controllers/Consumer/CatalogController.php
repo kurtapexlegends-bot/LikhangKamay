@@ -27,12 +27,11 @@ class CatalogController extends Controller
         }
 
         try {
-            $sponsoredProducts = $catalogService->getSponsoredProducts();
-            $featuredProducts = $catalogService->getFeaturedProducts(
-                collect($sponsoredProducts)->pluck('id')->all()
-            );
-            $topSellers = $catalogService->getTopSellers();
-            $categories = $catalogService->getCategories();
+            $homeData = $catalogService->getHomePageData();
+            $sponsoredProducts = $homeData['sponsoredProducts'];
+            $featuredProducts = $homeData['featuredProducts'];
+            $topSellers = $homeData['topSellers'];
+            $categories = $homeData['categories'];
         } catch (\Throwable $e) {
             $sponsoredProducts = [];
             $featuredProducts = [];

@@ -93,15 +93,18 @@ class AccountingLedgerService
         $userId = $seller->id;
         $isTest = (bool) ($seller->is_test ?? false);
 
-        $totalRevenue = (float) Order::where('artisan_id', $userId)
+        $orderAgg = Order::where('artisan_id', $userId)
             ->when(!$isTest, fn($q) => $q->where('is_test', \App\Casts\PostgresCompatibleBoolean::dbVal(false)))
-            ->where('status', 'Completed')
-            ->sum('seller_net_amount');
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN status = 'Completed' THEN seller_net_amount ELSE 0 END), 0) as total_revenue,
+                COALESCE(SUM(CASE WHEN status IN ('Pending', 'Accepted', 'Processing', 'Shipped', 'Ready for Pickup') THEN seller_net_amount ELSE 0 END), 0) as orders_in_progress,
+                COALESCE(SUM(CASE WHEN status = 'Completed' AND (payment_method IN ('COD', 'POS Cash', 'POS GCash', 'POS Maya') OR order_type = ?) THEN seller_net_amount ELSE 0 END), 0) as cod_revenue
+            ", [Order::TYPE_POS_WALKIN])
+            ->first();
 
-        $ordersInProgress = (float) Order::where('artisan_id', $userId)
-            ->when(!$isTest, fn($q) => $q->where('is_test', \App\Casts\PostgresCompatibleBoolean::dbVal(false)))
-            ->whereIn('status', ['Pending', 'Accepted', 'Processing', 'Shipped', 'Ready for Pickup'])
-            ->sum('seller_net_amount');
+        $totalRevenue = (float) ($orderAgg->total_revenue ?? 0);
+        $ordersInProgress = (float) ($orderAgg->orders_in_progress ?? 0);
+        $codRevenue = (float) ($orderAgg->cod_revenue ?? 0);
 
         $heldForDispute = (float) Order::where('artisan_id', $userId)
             ->when(!$isTest, fn($q) => $q->where('is_test', \App\Casts\PostgresCompatibleBoolean::dbVal(false)))
@@ -136,15 +139,6 @@ class AccountingLedgerService
             ->where('user_id', $userId)
             ->where('status', 'Completed')
             ->sum('amount');
-
-        $codRevenue = (float) Order::where('artisan_id', $userId)
-            ->when(!$isTest, fn($q) => $q->where('is_test', \App\Casts\PostgresCompatibleBoolean::dbVal(false)))
-            ->where('status', 'Completed')
-            ->where(function ($q) {
-                $q->whereIn('payment_method', ['COD', 'POS Cash', 'POS GCash', 'POS Maya'])
-                    ->orWhere('order_type', Order::TYPE_POS_WALKIN);
-            })
-            ->sum('seller_net_amount');
 
         $onlineRevenue = max(0.00, $totalRevenue - $codRevenue);
 
@@ -376,16 +370,26 @@ class AccountingLedgerService
         $orderIds = $items->where('type', 'sale')->pluck('id');
         $payoutIds = $items->where('type', 'payout')->pluck('id');
 
+        $hasRevisionsTable = \App\Support\SchemaCapabilities::hasTable('revision_requests');
+
+        $stockRequestRelations = $hasRevisionsTable
+            ? ['supply', 'requester:id,name,role', 'user:id,name,role', 'activeRevision.reviewer:id,name']
+            : ['supply', 'requester:id,name,role', 'user:id,name,role'];
+
+        $payrollRelations = $hasRevisionsTable
+            ? ['items.employee', 'requester:id,name,role', 'user:id,name,role', 'activeRevision.reviewer:id,name']
+            : ['items.employee', 'requester:id,name,role', 'user:id,name,role'];
+
         $stockRequests = $stockRequestIds->isEmpty()
             ? collect()
-            : StockRequest::with(['supply', 'requester:id,name,role', 'user:id,name,role'])
+            : StockRequest::with($stockRequestRelations)
                 ->whereIn('id', $stockRequestIds)
                 ->get()
                 ->keyBy('id');
 
         $payrolls = $payrollIds->isEmpty()
             ? collect()
-            : Payroll::with(['items.employee', 'requester:id,name,role', 'user:id,name,role'])
+            : Payroll::with($payrollRelations)
                 ->whereIn('id', $payrollIds)
                 ->get()
                 ->keyBy('id');

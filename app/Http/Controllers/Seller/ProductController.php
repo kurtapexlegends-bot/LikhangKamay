@@ -53,7 +53,7 @@ class ProductController extends Controller
                     'track_as_supply', 'production_method', 'rejection_reason', 'created_at', 'updated_at',
                 ])
                 ->with(
-                    rescue(fn () => \Illuminate\Support\Facades\Schema::hasTable('revision_requests'), false)
+                    \App\Support\SchemaCapabilities::hasTable('revision_requests')
                         ? ['recipes.supply', 'discounts', 'activeRevision.reviewer']
                         : ['recipes.supply', 'discounts']
                 )
@@ -115,9 +115,21 @@ class ProductController extends Controller
 
             $paginator->through(fn (Product $product) => new SellerProductResource($product));
 
+            $productSummary = rescue(fn () => Product::where('user_id', $seller->id)
+                ->selectRaw("
+                    SUM(CASE WHEN status = 'Active' THEN 1 ELSE 0 END) as active_count,
+                    SUM(CASE WHEN stock < 10 AND status != 'Archived' THEN 1 ELSE 0 END) as low_stock_count
+                ")
+                ->first(), null);
+
+            $activeCount = (int) ($productSummary->active_count ?? 0);
+            $lowStockCount = (int) ($productSummary->low_stock_count ?? 0);
+            $limit = $seller->getActiveProductLimit();
+            $seller->setActiveProductsCountMemo($activeCount);
+
             return Inertia::render('Seller/Catalog/ProductManager', [
                 'products' => $paginator,
-                'categories' => rescue(fn() => \App\Models\Category::pluck('name')->toArray(), []),
+                'categories' => rescue(fn() => \Illuminate\Support\Facades\Cache::remember('product_manager_categories', 3600, fn () => \App\Models\Category::pluck('name')->toArray()), []),
                 'supplies' => rescue(fn() => Supply::where('user_id', $seller->id)->where('category', '!=', 'Finished Goods')->get(), collect()),
                 'filters' => [
                     'search' => (string) $request->input('search', ''),
@@ -129,9 +141,9 @@ class ProductController extends Controller
                 'subscription' => [
                     'plan' => $seller->getEffectivePremiumTier(),
                     'planLabel' => $seller->getSellerTierLabel(),
-                    'activeCount' => rescue(fn() => $seller->products()->where('status', 'Active')->count(), 0),
-                    'limit' => $seller->getActiveProductLimit(),
-                    'canAddMore' => $seller->canAddMoreProducts(),
+                    'activeCount' => $activeCount,
+                    'limit' => $limit,
+                    'canAddMore' => $activeCount < $limit,
                     'tierLimits' => [
                         'free' => (int) \App\Facades\Settings::get('tier_free_limit', 8),
                         'premium' => (int) \App\Facades\Settings::get('tier_premium_limit', 25),
@@ -139,7 +151,7 @@ class ProductController extends Controller
                     ],
                 ],
                 'metrics' => [
-                    'lowStockCount' => rescue(fn() => $seller->products()->where('stock', '<', 10)->where('status', '!=', 'Archived')->count(), 0),
+                    'lowStockCount' => $lowStockCount,
                     'incompleteDraftCount' => rescue(fn() => $seller->products()->where('status', 'Draft')
                         ->where(function($q) {
                             $q->whereNull('cover_photo_path')

@@ -35,9 +35,50 @@ trait HasArtisanSubscriptions
         return $this->artisan_status === 'rejected';
     }
 
+    /** @var array<string, bool> */
+    protected array $complianceTermsMemo = [];
+
+    protected ?int $activeStaffCountMemo = null;
+
+    protected ?int $activeProductsCountMemo = null;
+
+    public function setActiveProductsCountMemo(int $count): void
+    {
+        $this->activeProductsCountMemo = $count;
+    }
+
+    public function getActiveProductsCountMemo(): ?int
+    {
+        return $this->activeProductsCountMemo;
+    }
+
     public function hasAcceptedComplianceTerms(string $type = 'seller_terms'): bool
     {
-        return rescue(fn () => $this->complianceAgreements()->where('document_type', $type)->exists(), false);
+        if (array_key_exists($type, $this->complianceTermsMemo)) {
+            return $this->complianceTermsMemo[$type];
+        }
+
+        return $this->complianceTermsMemo[$type] = (bool) rescue(
+            fn () => $this->complianceAgreements()->where('document_type', $type)->exists(),
+            false
+        );
+    }
+
+    public function getActiveStaffCount(): int
+    {
+        if ($this->activeStaffCountMemo !== null) {
+            return $this->activeStaffCountMemo;
+        }
+
+        if (isset($this->staff_members_count)) {
+            return $this->activeStaffCountMemo = (int) $this->staff_members_count;
+        }
+
+        return $this->activeStaffCountMemo = (int) \Illuminate\Support\Facades\Cache::remember(
+            "seller_{$this->id}_staff_count",
+            30,
+            fn () => $this->staffMembers()->count()
+        );
     }
 
     public function canAccessDashboard(): bool
@@ -174,8 +215,7 @@ trait HasArtisanSubscriptions
             return false;
         }
 
-        $activeStaffCount = $this->staffMembers()->count();
-        return $activeStaffCount < $this->getActiveStaffLimit();
+        return $this->getActiveStaffCount() < $this->getActiveStaffLimit();
     }
 
     public function canUseFeature(string $featureKey): bool

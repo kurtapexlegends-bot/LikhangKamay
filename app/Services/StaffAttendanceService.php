@@ -532,13 +532,14 @@ class StaffAttendanceService
         ];
     }
 
-    public function autoPauseInactiveSessions(?CarbonInterface $referenceTime = null): int
+    public function autoPauseInactiveSessions(?CarbonInterface $referenceTime = null, ?int $sellerOwnerId = null): int
     {
         try {
             $now = $referenceTime ? Carbon::parse($referenceTime) : $this->now();
             $timeoutMinutes = 120; // 2 hours of absolute silence
 
             $sessions = StaffAttendanceSession::query()
+                ->when($sellerOwnerId !== null, fn ($q) => $q->where('seller_owner_id', $sellerOwnerId))
                 ->whereNull('clock_out_at')
                 ->get();
 
@@ -642,7 +643,7 @@ class StaffAttendanceService
      */
     public function buildEmployeeMonthlySummaries(Collection $employees, User $seller, ?CarbonInterface $month = null): array
     {
-        $this->autoPauseInactiveSessions();
+        $this->autoPauseInactiveSessions(null, $seller->id);
 
         $period = $this->resolveMonth($month);
         $today = $this->workshopTime()->toDateString();
@@ -1064,10 +1065,10 @@ class StaffAttendanceService
 
     public function transformEmployeeRecords(\Illuminate\Support\Collection $employeeRecords, array $attendanceSummaries): \Illuminate\Support\Collection
     {
-        $supportsEmployeeLoginLinks = rescue(fn() => Schema::hasColumn('users', 'employee_id'), false);
-        $supportsMustChangePassword = rescue(fn() => Schema::hasColumn('users', 'must_change_password'), false);
-        $supportsRolePresetKey = rescue(fn() => Schema::hasColumn('users', 'staff_role_preset_key'), false);
-        $supportsStaffModulePermissions = rescue(fn() => Schema::hasColumn('users', 'staff_module_permissions'), false);
+        $supportsEmployeeLoginLinks = \App\Support\SchemaCapabilities::hasColumn('users', 'employee_id');
+        $supportsMustChangePassword = \App\Support\SchemaCapabilities::hasColumn('users', 'must_change_password');
+        $supportsRolePresetKey = \App\Support\SchemaCapabilities::hasColumn('users', 'staff_role_preset_key');
+        $supportsStaffModulePermissions = \App\Support\SchemaCapabilities::hasColumn('users', 'staff_module_permissions');
 
         return $employeeRecords->map(function (Employee $employee) use ($supportsEmployeeLoginLinks, $supportsMustChangePassword, $supportsRolePresetKey, $supportsStaffModulePermissions, $attendanceSummaries) {
             $loginAccount = $supportsEmployeeLoginLinks ? $employee->loginAccount : null;

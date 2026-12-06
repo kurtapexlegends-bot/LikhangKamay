@@ -17,6 +17,8 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->scoped(\App\Services\SellerEntitlementService::class);
+        $this->app->scoped(\App\Services\PolicyService::class);
+        $this->app->scoped(\App\Support\SchemaCapabilities::class);
     }
 
     /**

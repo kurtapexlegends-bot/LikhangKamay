@@ -13,25 +13,16 @@ class Category extends Model
 
     protected static function booted()
     {
-        static::saved(function () {
+        $forgetCategoryCaches = static function (): void {
             \Illuminate\Support\Facades\Cache::forget('home_categories');
             \Illuminate\Support\Facades\Cache::forget('catalog_categories');
-        });
+            \Illuminate\Support\Facades\Cache::forget('product_manager_categories');
+        };
 
-        static::deleted(function () {
-            \Illuminate\Support\Facades\Cache::forget('home_categories');
-            \Illuminate\Support\Facades\Cache::forget('catalog_categories');
-        });
-
-        static::restored(function () {
-            \Illuminate\Support\Facades\Cache::forget('home_categories');
-            \Illuminate\Support\Facades\Cache::forget('catalog_categories');
-        });
-
-        static::forceDeleted(function () {
-            \Illuminate\Support\Facades\Cache::forget('home_categories');
-            \Illuminate\Support\Facades\Cache::forget('catalog_categories');
-        });
+        static::saved($forgetCategoryCaches);
+        static::deleted($forgetCategoryCaches);
+        static::restored($forgetCategoryCaches);
+        static::forceDeleted($forgetCategoryCaches);
     }
 
     public function products()

@@ -37,67 +37,63 @@ class SuperAdminService
      */
     public function getDashboardData(): array
     {
-        $totalArtisans = $this->metrics->getMetric(User::class, ['role' => 'artisan']);
+        $cutoff = now()->subDays(30)->toDateTimeString();
 
-        // Buyers
-        $buyerCurrent = User::where(function ($q) {
-            $q->where('role', 'buyer')->orWhereNull('role');
-        })->count();
+        // Single-pass user counts (replaces 9 separate COUNT(*) queries)
+        $userAgg = User::query()
+            ->selectRaw("
+                SUM(CASE WHEN role = 'artisan' THEN 1 ELSE 0 END) as artisan_current,
+                SUM(CASE WHEN role = 'artisan' AND created_at <= ? THEN 1 ELSE 0 END) as artisan_previous,
+                SUM(CASE WHEN (role = 'buyer' OR role IS NULL) THEN 1 ELSE 0 END) as buyer_current,
+                SUM(CASE WHEN (role = 'buyer' OR role IS NULL) AND created_at <= ? THEN 1 ELSE 0 END) as buyer_previous,
+                SUM(CASE WHEN role = 'artisan' AND artisan_status = 'pending' THEN 1 ELSE 0 END) as pending_current,
+                SUM(CASE WHEN role = 'artisan' AND artisan_status = 'approved' THEN 1 ELSE 0 END) as approved_current,
+                SUM(CASE WHEN role = 'artisan' AND artisan_status = 'rejected' THEN 1 ELSE 0 END) as rejected_current
+            ", [$cutoff, $cutoff])
+            ->first();
 
-        $buyerPrevious = User::where(function ($q) {
-            $q->where('role', 'buyer')->orWhereNull('role');
-        })->where('created_at', '<=', now()->subDays(30))->count();
+        // Single-pass status log transitions (replaces 4 separate COUNT(*) queries)
+        $logAgg = \App\Models\ArtisanStatusLog::query()
+            ->where('created_at', '>', $cutoff)
+            ->selectRaw("
+                SUM(CASE WHEN new_status = 'pending' THEN 1 ELSE 0 END) as pending_arrivals,
+                SUM(CASE WHEN previous_status = 'pending' THEN 1 ELSE 0 END) as pending_departures,
+                SUM(CASE WHEN new_status = 'approved' THEN 1 ELSE 0 END) as approved_arrivals,
+                SUM(CASE WHEN previous_status = 'approved' THEN 1 ELSE 0 END) as approved_departures
+            ")
+            ->first();
 
-        $buyerGrowth = 0;
-        if ($buyerPrevious > 0) {
-            $buyerGrowth = (($buyerCurrent - $buyerPrevious) / $buyerPrevious) * 100;
-        } elseif ($buyerCurrent > 0) {
-            $buyerGrowth = 100;
-        }
+        $buildGrowthMetric = static function (int $current, int $previous): array {
+            $growth = 0.0;
+            if ($previous > 0) {
+                $growth = (($current - $previous) / $previous) * 100;
+            } elseif ($current > 0) {
+                $growth = 100.0;
+            }
 
-        $totalBuyers = [
-            'value' => $buyerCurrent,
-            'growth' => round($buyerGrowth, 1),
-            'trend' => $buyerGrowth > 0 ? 'up' : ($buyerGrowth < 0 ? 'down' : 'neutral'),
-        ];
+            return [
+                'value' => $current,
+                'growth' => round($growth, 1),
+                'trend' => $growth > 0 ? 'up' : ($growth < 0 ? 'down' : 'neutral'),
+            ];
+        };
 
-        // Pending Artisans
-        $currentPending = User::where('role', 'artisan')->where('artisan_status', 'pending')->count();
-        $previousPending = $this->metrics->getHistoricalStatusCount('pending', 30);
-        $pendingGrowth = 0;
-        if ($previousPending > 0) {
-            $pendingGrowth = (($currentPending - $previousPending) / $previousPending) * 100;
-        } elseif ($currentPending > 0) {
-            $pendingGrowth = 100;
-        }
-        $pendingArtisans = [
-            'value' => $currentPending,
-            'growth' => round($pendingGrowth, 1),
-            'trend' => $pendingGrowth > 0 ? 'up' : ($pendingGrowth < 0 ? 'down' : 'neutral'),
-        ];
+        $artisanCurrent = (int) ($userAgg->artisan_current ?? 0);
+        $artisanPrevious = (int) ($userAgg->artisan_previous ?? 0);
+        $buyerCurrent = (int) ($userAgg->buyer_current ?? 0);
+        $buyerPrevious = (int) ($userAgg->buyer_previous ?? 0);
+        $currentPending = (int) ($userAgg->pending_current ?? 0);
+        $currentApproved = (int) ($userAgg->approved_current ?? 0);
+        $rejectedArtisans = (int) ($userAgg->rejected_current ?? 0);
 
-        // Approved Artisans
-        $currentApproved = User::where('role', 'artisan')->where('artisan_status', 'approved')->count();
-        $previousApproved = $this->metrics->getHistoricalStatusCount('approved', 30);
-        $approvedGrowth = 0;
-        if ($previousApproved > 0) {
-            $approvedGrowth = (($currentApproved - $previousApproved) / $previousApproved) * 100;
-        } elseif ($currentApproved > 0) {
-            $approvedGrowth = 100;
-        }
-        $approvedArtisans = [
-            'value' => $currentApproved,
-            'growth' => round($approvedGrowth, 1),
-            'trend' => $approvedGrowth > 0 ? 'up' : ($approvedGrowth < 0 ? 'down' : 'neutral'),
-        ];
-
-        $rejectedArtisans = User::where('role', 'artisan')->where('artisan_status', 'rejected')->count();
+        $previousPending = max(0, $currentPending - ((int) ($logAgg->pending_arrivals ?? 0) - (int) ($logAgg->pending_departures ?? 0)));
+        $previousApproved = max(0, $currentApproved - ((int) ($logAgg->approved_arrivals ?? 0) - (int) ($logAgg->approved_departures ?? 0)));
 
         $stats = [
-            'totalArtisans' => $totalArtisans,
-            'totalBuyers' => $totalBuyers,
-            'pendingArtisans' => $pendingArtisans,
-            'approvedArtisans' => $approvedArtisans,
+            'totalArtisans' => $buildGrowthMetric($artisanCurrent, $artisanPrevious),
+            'totalBuyers' => $buildGrowthMetric($buyerCurrent, $buyerPrevious),
+            'pendingArtisans' => $buildGrowthMetric($currentPending, $previousPending),
+            'approvedArtisans' => $buildGrowthMetric($currentApproved, $previousApproved),
             'rejectedArtisans' => $rejectedArtisans,
         ];
 
@@ -390,15 +386,21 @@ class SuperAdminService
             'is_warned' => $user->isWarned(),
             'is_banned' => $user->isBanned(),
             'days_remaining_suspension' => $user->daysRemainingSuspension(),
-            'disciplinary_logs' => rescue(fn() => $user->disciplinaryLogs()->with('admin:id,name')->take(10)->get()->map(fn($log) => [
-                'id' => $log->id,
-                'action_type' => $log->action_type,
-                'reason' => $log->reason,
-                'duration_days' => $log->duration_days,
-                'suspended_until' => $log->suspended_until?->format('M d, Y'),
-                'created_at' => $log->created_at?->format('M d, Y h:i A'),
-                'admin_name' => $log->admin?->name ?? 'System Admin',
-            ]), collect([])),
+            'disciplinary_logs' => rescue(function () use ($user) {
+                $logs = $user->relationLoaded('disciplinaryLogs')
+                    ? $user->getRelation('disciplinaryLogs')->take(10)
+                    : $user->disciplinaryLogs()->with('admin:id,name')->take(10)->get();
+
+                return $logs->map(fn($log) => [
+                    'id' => $log->id,
+                    'action_type' => $log->action_type,
+                    'reason' => $log->reason,
+                    'duration_days' => $log->duration_days,
+                    'suspended_until' => $log->suspended_until?->format('M d, Y'),
+                    'created_at' => $log->created_at?->format('M d, Y h:i A'),
+                    'admin_name' => $log->admin?->name ?? 'System Admin',
+                ])->values();
+            }, collect([])),
         ];
     }
 
@@ -413,12 +415,21 @@ class SuperAdminService
 
     public function getPendingArtisansList()
     {
-        return User::whereIn('role', ['artisan', 'supplier'])
+        $hasRevisionsTable = \App\Support\SchemaCapabilities::hasTable('revision_requests');
+
+        $pendingUsers = User::whereIn('role', ['artisan', 'supplier'])
             ->where('artisan_status', 'pending')
             ->whereNotNull('setup_completed_at')
+            ->when($hasRevisionsTable, fn ($q) => $q->with('latestRevision.reviewer:id,name'))
             ->orderBy('setup_completed_at', 'asc')
-            ->get()
-            ->map(fn($user) => [
+            ->get();
+
+        $viewedDocsByUser = ArtisanDocumentReviews::keysForMany($pendingUsers->pluck('id')->all());
+
+        return $pendingUsers->map(function ($user) use ($viewedDocsByUser) {
+            $viewedDocs = $viewedDocsByUser[$user->id] ?? [];
+
+            return [
                 'id' => $user->id,
                 'role' => $user->role,
                 'name' => $user->name,
@@ -449,10 +460,11 @@ class SuperAdminService
                 'payout_account_number' => $user->payout_account_number,
                 'submitted_at' => $user->setup_completed_at?->format('M d, Y h:i A') ?? 'N/A',
                 'raw_submitted_at' => $user->setup_completed_at?->toIso8601String(),
-                'viewed_documents' => $this->getViewedArtisanDocumentKeys($user->id),
-                'viewed_document_keys' => $this->getViewedArtisanDocumentKeys($user->id),
+                'viewed_documents' => $viewedDocs,
+                'viewed_document_keys' => $viewedDocs,
                 'revision_review' => $user->formatRevisionReviewForAdmin('artisan_kyc'),
-            ]);
+            ];
+        });
     }
 
     public function artisanDocumentReviewSessionKey(int|string $id): string
@@ -478,9 +490,14 @@ class SuperAdminService
                 $q->whereIn('role', ['artisan', 'supplier', 'buyer', 'super_admin'])->orWhereNull('role');
             })
             ->withCount('staffMembers')
-            ->with(['staffMembers' => function ($q) {
-                $q->with('employee');
-            }]);
+            ->with([
+                'staffMembers' => function ($q) {
+                    $q->with('employee');
+                },
+                'disciplinaryLogs' => function ($q) {
+                    $q->with('admin:id,name')->latest('created_at');
+                },
+            ]);
 
         if ($roleFilter === 'artisan') {
             $query->where('role', 'artisan');

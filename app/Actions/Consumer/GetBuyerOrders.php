@@ -41,7 +41,6 @@ class GetBuyerOrders
         $rawOrders = Order::where('user_id', $buyer->id)
             ->with([
                 'items',
-                'user',
                 'artisan:id,name,shop_name,city,barangay,street_address',
                 'artisan.addresses',
                 'delivery.driverEmployee.loginAccount',
@@ -50,6 +49,8 @@ class GetBuyerOrders
             ])
             ->latest()
             ->get();
+
+        $rawOrders->each(fn ($order) => $order->setRelation('user', $buyer));
 
         $this->orderLogisticsService->syncVisibleDeliveries($rawOrders->pluck('delivery')->filter());
         $reviewsByProduct = $this->getBuyerReviewsByProduct($buyer->id, $rawOrders);
@@ -72,6 +73,10 @@ class GetBuyerOrders
             ->filter()
             ->unique()
             ->values();
+
+        if ($productIds->isEmpty()) {
+            return collect();
+        }
 
         return Review::query()
             ->where('user_id', $userId)

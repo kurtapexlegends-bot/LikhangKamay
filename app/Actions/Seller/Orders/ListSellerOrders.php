@@ -40,10 +40,18 @@ class ListSellerOrders
         $this->reconciliationService->reconcilePendingOrdersForSeller($sellerId);
 
         $seller?->loadMissing('addresses');
-        $hasB2BSupport = rescue(fn () => Schema::hasTable('order_items') && Schema::hasColumn('order_items', 'is_b2b_supply'), false);
+        $hasB2BSupport = \App\Support\SchemaCapabilities::hasTable('order_items')
+            && \App\Support\SchemaCapabilities::hasColumn('order_items', 'is_b2b_supply');
 
         $query = Order::where('artisan_id', $sellerId)
-            ->with(['items.product.recipes.supply', 'user', 'processedBy:id,name', 'delivery.events', 'dispute', 'artisan']);
+            ->with(array_filter([
+                'items.product.recipes.supply',
+                'user',
+                'processedBy:id,name',
+                'delivery.events',
+                'dispute',
+                $seller ? null : 'artisan',
+            ]));
 
         if ($hasB2BSupport) {
             if (isset($filters['type']) && $filters['type'] === 'b2b') {
@@ -119,10 +127,21 @@ class ListSellerOrders
             $countsQuery->whereDate('created_at', '<=', $endDate);
         }
 
-        $statusCounts = $countsQuery->select(['status', DB::raw('count(*) as count')])
+        $statusRows = $countsQuery
+            ->select([
+                'status',
+                DB::raw('COUNT(*) as count'),
+                DB::raw("SUM(CASE WHEN order_type = '" . Order::TYPE_POS_WALKIN . "' THEN 1 ELSE 0 END) as walkin_count"),
+            ])
             ->groupBy('status')
-            ->pluck('count', 'status')
-            ->toArray();
+            ->get();
+
+        $statusCounts = [];
+        $walkInCount = 0;
+        foreach ($statusRows as $row) {
+            $statusCounts[$row->status] = (int) $row->count;
+            $walkInCount += (int) ($row->walkin_count ?? 0);
+        }
 
         $tabCounts = [
             'Pending' => $statusCounts['Pending'] ?? 0,
@@ -130,7 +149,7 @@ class ListSellerOrders
             'Processing' => $statusCounts['Processing'] ?? 0,
             'Shipped' => $statusCounts['Shipped'] ?? 0,
             'To Pickup' => $statusCounts['Ready for Pickup'] ?? 0,
-            'Walk-In' => (clone $countsQuery)->where('order_type', Order::TYPE_POS_WALKIN)->count(),
+            'Walk-In' => $walkInCount,
             'Delivered' => $statusCounts['Delivered'] ?? 0,
             'Returns' => $statusCounts['Refund/Return'] ?? 0,
             'Completed' => $statusCounts['Completed'] ?? 0,
@@ -271,6 +290,9 @@ class ListSellerOrders
         }
 
         $paginator->through(function ($order) use ($seller, $sellerLat, $sellerLng) {
+            if ($seller && !$order->relationLoaded('artisan')) {
+                $order->setRelation('artisan', $seller);
+            }
             $bookingRequirements = OrderWorkflowHelper::lalamoveBookingRequirements($order, $seller);
             $vehicleInfo = app(VehicleTypeResolver::class)->resolveForItems($order->items);
 

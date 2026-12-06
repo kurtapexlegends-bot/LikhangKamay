@@ -80,7 +80,7 @@ class HRController extends Controller
                         $canEditHrRecords
                     ),
                     [
-                        'staffCount' => $seller->staffMembers()->count(),
+                        'staffCount' => $seller->getActiveStaffCount(),
                         'staffLimit' => $seller->getActiveStaffLimit(),
                         'canAddMoreStaff' => $seller->canAddMoreStaff(),
                     ]

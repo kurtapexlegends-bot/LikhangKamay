@@ -50,16 +50,35 @@ class HandleInertiaRequests extends Middleware
                 return $userUnreadCounts;
             }
 
-            return $userUnreadCounts = rescue(
-                fn () => Cache::remember("user_{$user->id}_unread_counts", 10, fn () => [
-                    'notifications' => $user->getUnreadNotificationsQuery()->count(),
-                    'messages' => \App\Models\Message::where('receiver_id', $user->id)
+            return $userUnreadCounts = rescue(function () use ($user) {
+                $notifKey = "user_{$user->id}_unread_notif_count";
+                $msgKey = "user_{$user->id}_unread_msg_count";
+                $cached = Cache::many([$notifKey, $msgKey]);
+
+                $toStore = [];
+                $notifCount = $cached[$notifKey] ?? null;
+                if ($notifCount === null) {
+                    $notifCount = $user->getUnreadNotificationsQuery()->count();
+                    $toStore[$notifKey] = $notifCount;
+                }
+
+                $msgCount = $cached[$msgKey] ?? null;
+                if ($msgCount === null) {
+                    $msgCount = \App\Models\Message::where('receiver_id', $user->id)
                         ->where('is_read', \App\Casts\PostgresCompatibleBoolean::dbVal(false))
-                        ->count(),
-                ]),
-                ['notifications' => 0, 'messages' => 0],
-                false
-            );
+                        ->count();
+                    $toStore[$msgKey] = $msgCount;
+                }
+
+                if (!empty($toStore)) {
+                    Cache::putMany($toStore, 10);
+                }
+
+                return [
+                    'notifications' => (int) $notifCount,
+                    'messages' => (int) $msgCount,
+                ];
+            }, ['notifications' => 0, 'messages' => 0], false);
         };
 
         $adminBadgeCounts = null;
@@ -72,19 +91,47 @@ class HandleInertiaRequests extends Middleware
                 return $adminBadgeCounts;
             }
 
-            return $adminBadgeCounts = rescue(
-                fn () => Cache::remember('admin_dashboard_badge_counts', 15, fn () => [
-                    'artisans' => \App\Models\User::whereIn('role', ['artisan', 'supplier'])
+            return $adminBadgeCounts = rescue(function () {
+                $keys = [
+                    'admin_pending_artisan_count',
+                    'admin_pending_compliance_count',
+                    'admin_active_disputes_count',
+                ];
+                $cached = Cache::many($keys);
+                $toStore = [];
+
+                $artisans = $cached['admin_pending_artisan_count'] ?? null;
+                if ($artisans === null) {
+                    $artisans = \App\Models\User::whereIn('role', ['artisan', 'supplier'])
                         ->where('artisan_status', 'pending')
                         ->whereNotNull('setup_completed_at')
-                        ->count(),
-                    'compliance' => \App\Models\FlaggedContent::where('status', 'pending')->count()
-                        + \App\Models\ReviewDispute::whereIn('status', ['pending', 'under_review'])->count(),
-                    'disputes' => \App\Models\Dispute::where('status', 'escalated')->count(),
-                ]),
-                ['artisans' => 0, 'compliance' => 0, 'disputes' => 0],
-                false
-            );
+                        ->count();
+                    $toStore['admin_pending_artisan_count'] = $artisans;
+                }
+
+                $compliance = $cached['admin_pending_compliance_count'] ?? null;
+                if ($compliance === null) {
+                    $compliance = \App\Models\FlaggedContent::where('status', 'pending')->count()
+                        + \App\Models\ReviewDispute::whereIn('status', ['pending', 'under_review'])->count();
+                    $toStore['admin_pending_compliance_count'] = $compliance;
+                }
+
+                $disputes = $cached['admin_active_disputes_count'] ?? null;
+                if ($disputes === null) {
+                    $disputes = \App\Models\Dispute::where('status', 'escalated')->count();
+                    $toStore['admin_active_disputes_count'] = $disputes;
+                }
+
+                if (!empty($toStore)) {
+                    Cache::putMany($toStore, 15);
+                }
+
+                return [
+                    'artisans' => (int) $artisans,
+                    'compliance' => (int) $compliance,
+                    'disputes' => (int) $disputes,
+                ];
+            }, ['artisans' => 0, 'compliance' => 0, 'disputes' => 0], false);
         };
 
         return [

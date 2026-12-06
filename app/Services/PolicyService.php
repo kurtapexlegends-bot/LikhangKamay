@@ -27,6 +27,13 @@ class PolicyService
      */
     private array $tableExistsMemo = [];
 
+    /**
+     * Request-level memoization for resolved active policies.
+     *
+     * @var array<string, PlatformPolicy|false>
+     */
+    private array $activePolicyMemo = [];
+
     public static function cacheKey(string $type): string
     {
         return "platform_policy_active_{$type}";
@@ -35,6 +42,7 @@ class PolicyService
     public function clearPolicyCache(?string $type = null): void
     {
         $this->tableExistsMemo = [];
+        $this->activePolicyMemo = [];
 
         if ($type !== null) {
             Cache::forget(self::cacheKey($type));
@@ -93,11 +101,18 @@ class PolicyService
 
     public function getActivePolicy(string $type): ?PlatformPolicy
     {
+        if (array_key_exists($type, $this->activePolicyMemo)) {
+            $memo = $this->activePolicyMemo[$type];
+            return $memo instanceof PlatformPolicy ? $memo : null;
+        }
+
         $cached = $this->rescueSavepointSafe(fn () => Cache::get(self::cacheKey($type)), null);
         if ($cached instanceof PlatformPolicy) {
+            $this->activePolicyMemo[$type] = $cached;
             return $cached;
         }
         if ($cached === false) {
+            $this->activePolicyMemo[$type] = false;
             return null;
         }
 
@@ -114,6 +129,7 @@ class PolicyService
                 ->first();
         }, null);
 
+        $this->activePolicyMemo[$type] = $policy ?? false;
         $this->rescueSavepointSafe(
             fn () => Cache::put(self::cacheKey($type), $policy ?? false, self::CACHE_TTL_SECONDS)
         );

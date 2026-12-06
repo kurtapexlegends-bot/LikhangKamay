@@ -98,9 +98,6 @@ export default defineConfig({
                     if (normalizedId.includes('node_modules/emoji-picker-react')) {
                         return 'vendor-emoji';
                     }
-                    if (normalizedId.includes('node_modules/@gradio')) {
-                        return 'vendor-gradio';
-                    }
                 },
             },
         },

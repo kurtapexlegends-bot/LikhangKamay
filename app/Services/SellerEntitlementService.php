@@ -97,14 +97,35 @@ class SellerEntitlementService
             return null;
         }
 
-        if (array_key_exists($user->id, $this->entitlementsCache)) {
-            return $this->entitlementsCache[$user->id];
+        $seller = $user->getEffectiveSeller();
+        $cacheKey = implode('|', [
+            $user->id,
+            $user->role ?? '',
+            $user->artisan_status ?? '',
+            $user->premium_tier ?? '',
+            $user->pending_downgrade_tier ?? '',
+            $user->subscription_expires_at?->getTimestamp() ?? '',
+            $user->trial_ends_at?->getTimestamp() ?? '',
+            $user->staff_plan_suspended_at?->getTimestamp() ?? '',
+            $user->suspended_at?->getTimestamp() ?? '',
+            $user->updated_at?->getTimestamp() ?? '',
+            is_array($user->modules_enabled) ? json_encode($user->modules_enabled) : (string) $user->modules_enabled,
+            is_array($user->staff_module_permissions) ? json_encode($user->staff_module_permissions) : (string) $user->staff_module_permissions,
+            $seller?->id ?? '',
+            $seller?->premium_tier ?? '',
+            $seller?->pending_downgrade_tier ?? '',
+            $seller?->subscription_expires_at?->getTimestamp() ?? '',
+            $seller?->trial_ends_at?->getTimestamp() ?? '',
+            $seller?->updated_at?->getTimestamp() ?? '',
+            is_array($seller?->modules_enabled) ? json_encode($seller->modules_enabled) : (string) ($seller?->modules_enabled ?? ''),
+        ]);
+
+        if (array_key_exists($cacheKey, $this->entitlementsCache)) {
+            return $this->entitlementsCache[$cacheKey];
         }
 
-        $seller = $user->getEffectiveSeller();
-
         if (!$seller || !$seller->canAccessSellerOwnerRoutes()) {
-            return $this->entitlementsCache[$user->id] = null;
+            return $this->entitlementsCache[$cacheKey] = null;
         }
 
         $ownerEntitlements = $this->buildOwnerEntitlements($seller);
@@ -112,7 +133,7 @@ class SellerEntitlementService
 
         if ($user->isStaff()) {
             if (!$user->isWorkspaceAccessEnabled()) {
-                return $this->entitlementsCache[$user->id] = null;
+                return $this->entitlementsCache[$cacheKey] = null;
             }
 
             $grantedModules = $this->getGrantedStaffModules($user);
@@ -167,7 +188,7 @@ class SellerEntitlementService
             'defaultRouteName' => $defaultRouteName,
         ];
 
-        return $this->entitlementsCache[$user->id] = $result;
+        return $this->entitlementsCache[$cacheKey] = $result;
     }
 
     public function canAccessWorkspace(User $user): bool
@@ -227,13 +248,14 @@ class SellerEntitlementService
         $planService = app(\App\Services\SubscriptionPlanService::class);
 
         return [
-            'activeCount' => isset($seller->products_count)
-                ? (int) $seller->products_count
-                : (int) Cache::remember(
-                    "seller_{$seller->id}_active_products_count",
-                    30,
-                    fn () => $seller->products()->where('status', 'Active')->count()
-                ),
+            'activeCount' => $seller->getActiveProductsCountMemo()
+                ?? (isset($seller->products_count)
+                    ? (int) $seller->products_count
+                    : (int) Cache::remember(
+                        "seller_{$seller->id}_active_products_count",
+                        30,
+                        fn () => $seller->products()->where('status', 'Active')->count()
+                    )),
             'limit' => $seller->getActiveProductLimit(),
             'tierKey' => $entitlements['tierKey'],
             'tierLabel' => $entitlements['tierLabel'],
@@ -266,7 +288,7 @@ class SellerEntitlementService
                 'premium' => (int) \App\Facades\Settings::get('tier_premium_staff_limit', 3),
                 'super_premium' => (int) \App\Facades\Settings::get('tier_super_premium_staff_limit', 15),
             ],
-            'staffCount' => $seller->staffMembers()->count(),
+            'staffCount' => $seller->getActiveStaffCount(),
             'staffLimit' => $seller->getActiveStaffLimit(),
             'tierPrices' => [
                 'free' => (float) \App\Facades\Settings::get('tier_free_price', 349.00),

@@ -31,21 +31,19 @@ class HRStaffProvisioner
 
     public static function supportsStaffProvisioningSchema(): bool
     {
-        return Cache::remember('schema_users_supports_provisioning', 86400, function () {
-            return rescue(fn () => Schema::hasColumn('users', 'seller_owner_id')
-                && Schema::hasColumn('users', 'staff_role_preset_key')
-                && Schema::hasColumn('users', 'staff_module_permissions')
-                && Schema::hasColumn('users', 'must_change_password')
-                && Schema::hasColumn('users', 'created_by_user_id')
-                && Schema::hasColumn('users', 'employee_id'), false);
-        });
+        return \App\Support\SchemaCapabilities::hasColumns('users', [
+            'seller_owner_id',
+            'staff_role_preset_key',
+            'staff_module_permissions',
+            'must_change_password',
+            'created_by_user_id',
+            'employee_id',
+        ]);
     }
 
     public static function supportsStaffAccessAuditSchema(): bool
     {
-        return Cache::remember('schema_has_table_staff_access_audits', 86400, function () {
-            return rescue(fn () => Schema::hasTable('staff_access_audits'), false);
-        });
+        return \App\Support\SchemaCapabilities::hasTable('staff_access_audits');
     }
 
     public static function resolveRequestedStaffAccessPermissionLevel(Request $request): string

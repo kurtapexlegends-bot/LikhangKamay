@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { WifiOff, Wifi, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import useNetworkStatus from '@/hooks/useNetworkStatus';
 
@@ -30,18 +29,16 @@ export default function NetworkStatusBanner() {
 
     const isVisible = showOffline || showRestored || showDegraded;
 
+    if (!isVisible) {
+        return null;
+    }
+
     return (
-        <AnimatePresence>
-            {isVisible && (
-                <motion.div
-                    initial={{ y: -60, opacity: 0, scale: 0.95 }}
-                    animate={{ y: 0, opacity: 1, scale: 1 }}
-                    exit={{ y: -60, opacity: 0, scale: 0.95 }}
-                    transition={{ duration: 0.25, ease: 'easeOut' }}
-                    className="fixed top-3 left-1/2 -translate-x-1/2 z-[200] w-[calc(100%-2rem)] sm:w-auto max-w-xl pointer-events-auto"
-                    role="alert"
-                    aria-live="assertive"
-                >
+        <div
+            className="fixed top-3 left-1/2 -translate-x-1/2 z-[200] w-[calc(100%-2rem)] sm:w-auto max-w-xl pointer-events-auto animate-in fade-in slide-in-from-top-3 duration-200"
+            role="alert"
+            aria-live="assertive"
+        >
                     {/* Offline Banner */}
                     {showOffline && (
                         <div className="bg-stone-900/95 backdrop-blur-md text-stone-100 border border-stone-800 rounded-2xl px-4 py-2.5 text-xs shadow-xl flex items-center justify-between gap-3.5">
@@ -117,8 +114,6 @@ export default function NetworkStatusBanner() {
                             </button>
                         </div>
                     )}
-                </motion.div>
-            )}
-        </AnimatePresence>
+        </div>
     );
 }

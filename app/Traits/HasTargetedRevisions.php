@@ -4,9 +4,9 @@ namespace App\Traits;
 
 use App\Models\RevisionRequest;
 use App\Support\RevisionSchemaRegistry;
+use App\Support\SchemaCapabilities;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
-use Illuminate\Support\Facades\Schema;
 
 trait HasTargetedRevisions
 {
@@ -36,7 +36,7 @@ trait HasTargetedRevisions
         ?string $summaryNote = null,
         ?int $reviewerId = null
     ): ?RevisionRequest {
-        if (!rescue(fn () => Schema::hasTable('revision_requests'), false)) {
+        if (!SchemaCapabilities::hasTable('revision_requests')) {
             return null;
         }
 
@@ -67,7 +67,7 @@ trait HasTargetedRevisions
      */
     public function resolveActiveRevisions(): void
     {
-        if (!rescue(fn () => Schema::hasTable('revision_requests'), false)) {
+        if (!SchemaCapabilities::hasTable('revision_requests')) {
             return;
         }
 
@@ -81,7 +81,7 @@ trait HasTargetedRevisions
      */
     public function formatActiveRevisionForFrontend(): ?array
     {
-        if (!rescue(fn () => Schema::hasTable('revision_requests'), false)) {
+        if (!SchemaCapabilities::hasTable('revision_requests')) {
             return null;
         }
 
@@ -111,7 +111,7 @@ trait HasTargetedRevisions
      */
     public function formatRevisionReviewForAdmin(string $schemaKey): ?array
     {
-        if (!rescue(fn () => Schema::hasTable('revision_requests'), false)) {
+        if (!SchemaCapabilities::hasTable('revision_requests')) {
             return null;
         }
 

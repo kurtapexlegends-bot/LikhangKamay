@@ -60,8 +60,13 @@ class BuyerOrderController extends Controller
         $subtotalsBySeller = [];
         $sellerItems = collect($items)->groupBy('artisan_id');
 
+        $sellerIds = $sellerItems->keys()->map(fn ($id) => (int) $id)->filter()->values()->all();
+        $sellersById = !empty($sellerIds)
+            ? User::withTrashed()->whereIn('id', $sellerIds)->get()->keyBy('id')
+            : collect();
+
         foreach ($sellerItems as $artisanId => $sellerGroupItems) {
-            $seller = User::withTrashed()->find((int) $artisanId);
+            $seller = $sellersById->get((int) $artisanId);
             $isSubscriptionInactive = $seller && $seller->isArtisan() && !$seller->hasActiveSubscription();
             if (!$seller || $seller->trashed() || $seller->role !== 'artisan' || $seller->artisan_status !== 'approved' || $seller->isBanned() || $seller->isSuspended() || $isSubscriptionInactive) {
                 return redirect()->route('cart.index')->with('error', 'One or more items in your cart belong to an inactive workshop. Please update your cart to proceed.');

@@ -6,7 +6,6 @@ namespace App\Support;
 
 use App\Models\ArtisanDocumentReview;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Durable record of which KYC documents an admin has actually opened.
@@ -30,7 +29,7 @@ class ArtisanDocumentReviews
      */
     public static function available(): bool
     {
-        return (bool) rescue(fn () => Schema::hasTable('artisan_document_reviews'), false, false);
+        return SchemaCapabilities::hasTable('artisan_document_reviews');
     }
 
     /**
@@ -46,6 +45,40 @@ class ArtisanDocumentReviews
         $mirrored = is_array($mirrored) ? $mirrored : [];
 
         return array_values(array_unique(array_merge($persisted, $mirrored)));
+    }
+
+    /**
+     * Batch-load reviewed document keys for multiple users in a single query.
+     *
+     * @param  array<int, int|string>  $userIds
+     * @return array<int|string, array<int, string>>
+     */
+    public static function keysForMany(array $userIds): array
+    {
+        if (empty($userIds)) {
+            return [];
+        }
+
+        $grouped = [];
+        if (self::available()) {
+            $rows = ArtisanDocumentReview::query()
+                ->whereIn('user_id', $userIds)
+                ->get(['user_id', 'document_key']);
+
+            foreach ($rows as $row) {
+                $grouped[$row->user_id][] = $row->document_key;
+            }
+        }
+
+        $result = [];
+        foreach ($userIds as $userId) {
+            $persisted = $grouped[$userId] ?? [];
+            $mirrored = session()->get(self::sessionKey($userId), []);
+            $mirrored = is_array($mirrored) ? $mirrored : [];
+            $result[$userId] = array_values(array_unique(array_merge($persisted, $mirrored)));
+        }
+
+        return $result;
     }
 
     /**

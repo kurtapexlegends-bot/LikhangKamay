@@ -720,11 +720,21 @@ class User extends Authenticatable implements AuthenticatableContract, MustVerif
      */
     public function requiresCheckoutFaceVerification(): bool
     {
-        if ($this->is_test || !rescue(fn() => Schema::hasColumn('users', 'requires_checkout_face_check'), false)) {
+        if ($this->is_test) {
             return false;
         }
 
-        if (rescue(fn() => Schema::hasColumn('users', 'kyc_liveness_verified_at'), false) && $this->kyc_liveness_verified_at !== null) {
+        $hasFlagColumn = array_key_exists('requires_checkout_face_check', $this->attributes)
+            || \App\Support\SchemaCapabilities::hasColumn('users', 'requires_checkout_face_check');
+
+        if (!$hasFlagColumn) {
+            return false;
+        }
+
+        $hasVerifiedColumn = array_key_exists('kyc_liveness_verified_at', $this->attributes)
+            || \App\Support\SchemaCapabilities::hasColumn('users', 'kyc_liveness_verified_at');
+
+        if ($hasVerifiedColumn && $this->kyc_liveness_verified_at !== null) {
             return false;
         }
 
@@ -733,20 +743,24 @@ class User extends Authenticatable implements AuthenticatableContract, MustVerif
 
     protected static function booted()
     {
-        static::saved(function ($user) {
+        $forgetUserCaches = static function ($user): void {
             if ($user->role === 'artisan' || $user->getOriginal('role') === 'artisan') {
                 \Illuminate\Support\Facades\Cache::forget('approved_artisans_list');
                 \Illuminate\Support\Facades\Cache::forget('approved_artisans_search_list');
                 \Illuminate\Support\Facades\Cache::forget('home_top_sellers');
             }
-        });
+            if ($user->role === 'staff' || $user->getOriginal('role') === 'staff') {
+                $ownerIds = array_unique(array_filter([
+                    $user->seller_owner_id,
+                    $user->getOriginal('seller_owner_id'),
+                ]));
+                foreach ($ownerIds as $ownerId) {
+                    \Illuminate\Support\Facades\Cache::forget("seller_{$ownerId}_staff_count");
+                }
+            }
+        };
 
-        static::deleted(function ($user) {
-            if ($user->role === 'artisan' || $user->getOriginal('role') === 'artisan') {
-                \Illuminate\Support\Facades\Cache::forget('approved_artisans_list');
-                \Illuminate\Support\Facades\Cache::forget('approved_artisans_search_list');
-                \Illuminate\Support\Facades\Cache::forget('home_top_sellers');
-            }
-        });
+        static::saved($forgetUserCaches);
+        static::deleted($forgetUserCaches);
     }
 }
