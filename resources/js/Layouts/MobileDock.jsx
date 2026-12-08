@@ -52,9 +52,30 @@ export default function MobileDock() {
         const handleOpenAccount = () => {
             setIsAccountOpen(true);
         };
+        const handleCartAnimate = (e) => {
+            const delta = Number(e.detail?.quantity ?? 1);
+            setLocalCartCount((prev) => Math.max(0, prev + delta));
+        };
+        const handleCartCountSync = (e) => {
+            if (typeof e.detail?.count === 'number') {
+                setLocalCartCount(Math.max(0, e.detail.count));
+            }
+        };
+        const handleNotificationSync = (e) => {
+            if (typeof e.detail?.count === 'number') {
+                setLocalUnreadNotificationCount(Math.max(0, e.detail.count));
+            }
+        };
+
         window.addEventListener('toggle-mobile-account', handleOpenAccount);
+        window.addEventListener('cart-add-animate', handleCartAnimate);
+        window.addEventListener('cart-count-sync', handleCartCountSync);
+        window.addEventListener('notifications-count-sync', handleNotificationSync);
         return () => {
             window.removeEventListener('toggle-mobile-account', handleOpenAccount);
+            window.removeEventListener('cart-add-animate', handleCartAnimate);
+            window.removeEventListener('cart-count-sync', handleCartCountSync);
+            window.removeEventListener('notifications-count-sync', handleNotificationSync);
         };
     }, []);
 

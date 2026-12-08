@@ -1,6 +1,7 @@
 /* global route */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import ShopLayout from '@/Layouts/ShopLayout';
 import StickyActionBar from '@/Components/StickyActionBar';
 import SwipeableCartItemRow from '@/Components/Consumer/Shop/SwipeableCartItemRow';
@@ -10,11 +11,16 @@ import { useToast } from '@/Components/ToastContext';
 import useFlashToast from '@/hooks/useFlashToast';
 import useCartPersistence from '@/hooks/useCartPersistence';
 import { useConfirm } from '@/hooks/useConfirm';
+import AnimatedCounter from '@/Components/AnimatedCounter';
 
 export default function Cart({ cart }) {
+    const [localCart, setLocalCart] = useState(() => cart || {});
     const [updatingId, setUpdatingId] = useState(null);
     const [removingId, setRemovingId] = useState(null);
     const [isClearingUnavailable, setIsClearingUnavailable] = useState(false);
+    const qtyTimersRef = useRef({});
+    const previousQtyRef = useRef({});
+    const shouldReduceMotion = useReducedMotion();
     const { addToast } = useToast();
     const { confirm, ConfirmationDialog } = useConfirm();
     const currency = useMemo(() => new Intl.NumberFormat('en-PH', {
@@ -31,8 +37,29 @@ export default function Cart({ cart }) {
     const isPendingArtisan = auth?.user?.role === 'artisan' && auth?.user?.artisan_status === 'pending';
     const isAdmin = auth?.user?.role === 'super_admin' || auth?.user?.role === 'admin';
 
+    // Keep local optimistic cart synced when server prop refreshes
+    useEffect(() => {
+        setLocalCart(cart || {});
+    }, [cart]);
+
+    useEffect(() => {
+        return () => {
+            Object.values(qtyTimersRef.current).forEach(clearTimeout);
+        };
+    }, []);
+
+    const syncCartCount = (cartMap) => {
+        const nextCount = Object.values(cartMap || {}).reduce((sum, entry) => sum + (Number(entry?.qty) || 0), 0);
+        try {
+            localStorage.setItem('lk_cart_count', String(nextCount));
+        } catch {
+            // ignore storage errors
+        }
+        window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: nextCount } }));
+    };
+
     // Convert the cart object (from PHP Session) into an array
-    const cartItems = Object.values(cart || {});
+    const cartItems = useMemo(() => Object.values(localCart || {}), [localCart]);
     const getCartKey = (item) => item.cart_key || String(item.id);
 
     // Split items into available and unavailable (Shopee/TikTok Shop pattern)
@@ -146,33 +173,153 @@ export default function Cart({ cart }) {
     const updateQty = (id, currentQty, change, minQty = 1) => {
         const newQty = currentQty + change;
         if (newQty < minQty) return;
-        setUpdatingId(id);
-        router.patch(route('cart.update'), { id, qty: newQty }, { 
-            preserveScroll: true,
-            onFinish: () => setUpdatingId(null),
-        });
+
+        const targetKey = Object.keys(localCart).find((k) => k === String(id) || getCartKey(localCart[k]) === String(id));
+        if (!targetKey || !localCart[targetKey]) return;
+
+        if (previousQtyRef.current[targetKey] === undefined) {
+            previousQtyRef.current[targetKey] = localCart[targetKey].qty;
+        }
+
+        const optimisticCart = {
+            ...localCart,
+            [targetKey]: {
+                ...localCart[targetKey],
+                qty: newQty,
+            },
+        };
+        setLocalCart(optimisticCart);
+        syncCartCount(optimisticCart);
+
+        if (qtyTimersRef.current[targetKey]) {
+            clearTimeout(qtyTimersRef.current[targetKey]);
+        }
+
+        qtyTimersRef.current[targetKey] = setTimeout(async () => {
+            try {
+                const response = await window.axios.patch(route('cart.update'), {
+                    id: targetKey,
+                    qty: newQty,
+                });
+
+                delete previousQtyRef.current[targetKey];
+
+                if (response.data?.cart) {
+                    setLocalCart(response.data.cart);
+                }
+                if (typeof response.data?.cart_count === 'number') {
+                    window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: response.data.cart_count } }));
+                }
+            } catch (error) {
+                const revertQty = previousQtyRef.current[targetKey] ?? currentQty;
+                delete previousQtyRef.current[targetKey];
+
+                setLocalCart((prev) => {
+                    if (!prev[targetKey]) return prev;
+                    const reverted = {
+                        ...prev,
+                        [targetKey]: { ...prev[targetKey], qty: revertQty },
+                    };
+                    syncCartCount(reverted);
+                    return reverted;
+                });
+
+                const errorMsg = error.response?.data?.message || 'Could not update item quantity.';
+                addToast(errorMsg, 'error');
+            } finally {
+                delete qtyTimersRef.current[targetKey];
+                setUpdatingId(null);
+            }
+        }, 280);
     };
 
     const removeItem = async (id) => {
-        const ok = await confirm({
-            title: 'Remove Item from Cart?',
-            message: 'Are you sure you want to remove this handcrafted piece from your cart?',
-            confirmText: 'Remove Item',
-            intent: 'danger',
-        });
-        if (!ok) return;
+        const targetKey = Object.keys(localCart).find((k) => k === String(id) || getCartKey(localCart[k]) === String(id));
+        const removedItem = targetKey ? localCart[targetKey] : null;
+        if (!targetKey || !removedItem) return;
 
-        setRemovingId(id);
-        router.delete(route('cart.destroy'), { 
-            data: { id }, 
-            preserveScroll: true,
-            onSuccess: () => {
-                const newSelected = new Set(selectedItems);
-                newSelected.delete(id);
-                setSelectedItems(newSelected);
-            },
-            onFinish: () => setRemovingId(null),
+        if (qtyTimersRef.current[targetKey]) {
+            clearTimeout(qtyTimersRef.current[targetKey]);
+            delete qtyTimersRef.current[targetKey];
+        }
+        delete previousQtyRef.current[targetKey];
+
+        const prevCart = localCart;
+        const wasSelected = selectedItems.has(String(id));
+
+        const nextCart = { ...localCart };
+        delete nextCart[targetKey];
+        setLocalCart(nextCart);
+        syncCartCount(nextCart);
+
+        setSelectedItems((prev) => {
+            const next = new Set(prev);
+            next.delete(String(id));
+            return next;
         });
+
+        const canUndo = !removedItem.is_b2b_supply && removedItem.is_available !== false && Boolean(removedItem.id);
+        const handleUndo = canUndo
+            ? () => {
+                setLocalCart((curr) => {
+                    const restored = { ...curr, [targetKey]: removedItem };
+                    syncCartCount(restored);
+                    return restored;
+                });
+                if (wasSelected) {
+                    setSelectedItems((prev) => {
+                        const next = new Set(prev);
+                        next.add(String(id));
+                        return next;
+                    });
+                }
+                window.axios.post(route('cart.store'), {
+                    product_id: removedItem.id,
+                    quantity: removedItem.qty || 1,
+                    variant: removedItem.variant || 'Standard',
+                })
+                    .then((res) => {
+                        if (res.data?.cart) setLocalCart(res.data.cart);
+                        if (typeof res.data?.cart_count === 'number') {
+                            window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: res.data.cart_count } }));
+                        }
+                    })
+                    .catch(() => {
+                        addToast('Could not restore item to cart.', 'error');
+                        router.reload({ only: ['cart', 'cartCount'] });
+                    });
+            }
+            : null;
+
+        addToast(
+            `Removed "${removedItem.name}" from cart.`,
+            'info',
+            4500,
+            handleUndo,
+            'Undo'
+        );
+
+        try {
+            const response = await window.axios.delete(route('cart.destroy'), {
+                data: { id: targetKey },
+            });
+            if (typeof response.data?.cart_count === 'number') {
+                window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: response.data.cart_count } }));
+            }
+        } catch (error) {
+            setLocalCart(prevCart);
+            syncCartCount(prevCart);
+            if (wasSelected) {
+                setSelectedItems((prev) => {
+                    const next = new Set(prev);
+                    next.add(String(id));
+                    return next;
+                });
+            }
+            addToast(error.response?.data?.message || 'Failed to remove item from cart.', 'error');
+        } finally {
+            setRemovingId(null);
+        }
     };
 
     const clearUnavailableItems = async () => {
@@ -185,14 +332,31 @@ export default function Cart({ cart }) {
         });
         if (!ok) return;
 
+        const prevCart = localCart;
+        const clearedCount = unavailableItems.length;
+        const nextCart = Object.fromEntries(
+            Object.entries(localCart).filter(([, item]) => item.is_available !== false)
+        );
+        setLocalCart(nextCart);
+        syncCartCount(nextCart);
         setIsClearingUnavailable(true);
-        router.delete(route('cart.clear-unavailable'), {
-            preserveScroll: true,
-            onSuccess: () => {
-                addToast(`Cleared ${unavailableItems.length} unavailable item(s).`, 'success');
-            },
-            onFinish: () => setIsClearingUnavailable(false),
-        });
+
+        try {
+            const response = await window.axios.delete(route('cart.clear-unavailable'));
+            if (response.data?.cart) {
+                setLocalCart(response.data.cart);
+            }
+            if (typeof response.data?.cart_count === 'number') {
+                window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: response.data.cart_count } }));
+            }
+            addToast(`Cleared ${clearedCount} unavailable item(s).`, 'success');
+        } catch {
+            setLocalCart(prevCart);
+            syncCartCount(prevCart);
+            addToast('Failed to clear unavailable items.', 'error');
+        } finally {
+            setIsClearingUnavailable(false);
+        }
     };
 
     const proceedToCheckout = () => {
@@ -368,20 +532,30 @@ export default function Cart({ cart }) {
                                                 </div>
 
                                                 {/* Seller's Items */}
-                                                {items.map((item) => (
-                                                    <SwipeableCartItemRow
-                                                        key={getCartKey(item)}
-                                                        item={item}
-                                                        cartKey={getCartKey(item)}
-                                                        isSelected={selectedItems.has(getCartKey(item))}
-                                                        onToggle={toggleItem}
-                                                        onRemove={removeItem}
-                                                        onUpdateQty={updateQty}
-                                                        isRemoving={removingId === getCartKey(item)}
-                                                        isUpdating={updatingId === getCartKey(item)}
-                                                        currency={currency}
-                                                    />
-                                                ))}
+                                                <AnimatePresence initial={false}>
+                                                    {items.map((item) => (
+                                                        <motion.div
+                                                            key={getCartKey(item)}
+                                                            layout={!shouldReduceMotion}
+                                                            initial={false}
+                                                            animate={{ opacity: 1, height: 'auto' }}
+                                                            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, overflow: 'hidden' }}
+                                                            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                                                        >
+                                                            <SwipeableCartItemRow
+                                                                item={item}
+                                                                cartKey={getCartKey(item)}
+                                                                isSelected={selectedItems.has(getCartKey(item))}
+                                                                onToggle={toggleItem}
+                                                                onRemove={removeItem}
+                                                                onUpdateQty={updateQty}
+                                                                isRemoving={removingId === getCartKey(item)}
+                                                                isUpdating={updatingId === getCartKey(item)}
+                                                                currency={currency}
+                                                            />
+                                                        </motion.div>
+                                                    ))}
+                                                </AnimatePresence>
                                             </div>
                                         );
                                     })}
@@ -447,7 +621,13 @@ export default function Cart({ cart }) {
                                     </div>
                                     <div className="flex justify-between text-gray-500">
                                         <span>Subtotal ({totalItems} items)</span>
-                                        <span className="text-gray-900">{currency.format(totalAmount)}</span>
+                                        <span className="text-gray-900">
+                                            <AnimatedCounter
+                                                value={totalAmount}
+                                                animateOnMount={false}
+                                                formatter={(v) => currency.format(v)}
+                                            />
+                                        </span>
                                     </div>
                                     <div className="flex justify-between text-gray-500">
                                         <span>Shipping</span>
@@ -459,7 +639,11 @@ export default function Cart({ cart }) {
                                     <div className="flex justify-between items-end mb-4">
                                         <span className="text-sm font-medium text-gray-700">Total</span>
                                         <span className="text-xl font-bold text-clay-600">
-                                            {currency.format(totalAmount)}
+                                            <AnimatedCounter
+                                                value={totalAmount}
+                                                animateOnMount={false}
+                                                formatter={(v) => currency.format(v)}
+                                            />
                                         </span>
                                     </div>
 

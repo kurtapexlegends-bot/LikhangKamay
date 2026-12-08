@@ -162,7 +162,7 @@ export default function Saved() {
         setSelectedIds([]);
     };
 
-    // Wishlist Removal
+    // Wishlist Removal with 1-click Undo
     const handleRemoveWishlist = (e, product) => {
         if (e) {
             e.preventDefault();
@@ -171,10 +171,19 @@ export default function Saved() {
         toggleWishlistedProduct(product, userId);
         setWishlistedProducts(getWishlistedProducts(userId));
         setSelectedIds((prev) => prev.filter((id) => id !== product.id));
-        addToast(`${product.name} removed from wishlist.`, 'success');
+        addToast(
+            `Removed "${product.name}" from wishlist.`,
+            'info',
+            4500,
+            () => {
+                toggleWishlistedProduct(product, userId);
+                setWishlistedProducts(getWishlistedProducts(userId));
+            },
+            'Undo'
+        );
     };
 
-    // Unfollow Shop
+    // Unfollow Shop with 1-click Undo
     const handleUnfollowShop = (e, shop) => {
         if (e) {
             e.preventDefault();
@@ -182,43 +191,64 @@ export default function Saved() {
         }
         toggleFollowedShop(shop, userId);
         setFollowedShops(getFollowedShops(userId));
-        addToast(`Unfollowed ${shop.name}.`, 'success');
+        addToast(
+            `Unfollowed ${shop.name}.`,
+            'info',
+            4500,
+            () => {
+                toggleFollowedShop(shop, userId);
+                setFollowedShops(getFollowedShops(userId));
+            },
+            'Undo'
+        );
     };
 
-    // Single Add to Cart Action
+    // Single Add to Cart Action (optimistic navbar sync)
     const handleAddToCart = async (product, quantity = 1) => {
+        const qty = quantity || 1;
+        window.dispatchEvent(new CustomEvent('cart-add-animate', { detail: { quantity: qty } }));
         try {
-            await axios.post(route('cart.store'), {
+            const response = await axios.post(route('cart.store'), {
                 product_id: product.id,
-                quantity: quantity || 1,
+                quantity: qty,
                 variant: 'Standard',
             });
+            if (typeof response.data?.cart_count === 'number') {
+                window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: response.data.cart_count } }));
+            }
             addToast(`Added "${product.name}" to cart.`, 'success');
-            router.reload({ only: ['cart'] });
-        } catch {
-            addToast('Failed to add item to cart. It may be currently out of stock.', 'error');
+        } catch (error) {
+            window.dispatchEvent(new CustomEvent('cart-add-animate', { detail: { quantity: -qty } }));
+            addToast(error.response?.data?.message || 'Failed to add item to cart. It may be currently out of stock.', 'error');
         }
     };
 
     // Bulk Add to Cart
     const handleBulkAddToCart = async () => {
         if (!selectedIds.length) return;
+        const countToAdd = selectedIds.length;
         setIsProcessingBulk(true);
+        window.dispatchEvent(new CustomEvent('cart-add-animate', { detail: { quantity: countToAdd } }));
         try {
-            const requests = selectedIds.map((id) =>
-                axios.post(route('cart.store'), {
-                    product_id: id,
-                    quantity: 1,
-                    variant: 'Standard',
-                })
+            const responses = await Promise.all(
+                selectedIds.map((id) =>
+                    axios.post(route('cart.store'), {
+                        product_id: id,
+                        quantity: 1,
+                        variant: 'Standard',
+                    })
+                )
             );
-            await Promise.all(requests);
-            addToast(`Added ${selectedIds.length} items to your cart.`, 'success');
+            const lastCount = responses[responses.length - 1]?.data?.cart_count;
+            if (typeof lastCount === 'number') {
+                window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: lastCount } }));
+            }
+            addToast(`Added ${countToAdd} items to your cart.`, 'success');
             setSelectedIds([]);
             setIsBulkEdit(false);
-            router.reload({ only: ['cart'] });
         } catch {
             addToast('Some items could not be added to cart.', 'error');
+            router.reload({ only: ['cartCount'] });
         } finally {
             setIsProcessingBulk(false);
         }

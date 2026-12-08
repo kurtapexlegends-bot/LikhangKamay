@@ -164,7 +164,7 @@ export default function ProductShow({ product, relatedProducts = [], isWorkshopI
         });
     };
 
-    const addToCart = (e) => {
+    const addToCart = async () => {
         if (!auth?.user) {
             router.visit(route('login'));
             return;
@@ -175,26 +175,31 @@ export default function ProductShow({ product, relatedProducts = [], isWorkshopI
             return;
         }
 
-        setIsAddingToCart(true);
-        window.dispatchEvent(new CustomEvent('cart-add-animate', { detail: { quantity } }));
+        if (isAddingToCart) return;
 
-        router.post(route('cart.store'), { 
-            product_id: product.id,
-            quantity: quantity 
-        }, {
-            preserveScroll: true,
-            preserveState: true,
-            only: ['cartCount', 'flash', 'errors'],
-            onSuccess: () => {
-                setAddedToCart(true);
-                addToast('Added to cart.', 'success');
-                setTimeout(() => setAddedToCart(false), 2000);
-            },
-            onError: () => {
-                addToast("Failed to add to cart.", 'error');
-            },
-            onFinish: () => setIsAddingToCart(false),
-        });
+        const qtyToAdd = Number(quantity) || 1;
+        setIsAddingToCart(true);
+        setAddedToCart(true);
+        window.dispatchEvent(new CustomEvent('cart-add-animate', { detail: { quantity: qtyToAdd } }));
+
+        try {
+            const response = await window.axios.post(route('cart.store'), {
+                product_id: product.id,
+                quantity: qtyToAdd,
+            });
+            if (typeof response.data?.cart_count === 'number') {
+                window.dispatchEvent(new CustomEvent('cart-count-sync', { detail: { count: response.data.cart_count } }));
+            }
+            addToast(response.data?.message || 'Added to cart.', 'success');
+            setTimeout(() => setAddedToCart(false), 1800);
+        } catch (error) {
+            setAddedToCart(false);
+            window.dispatchEvent(new CustomEvent('cart-add-animate', { detail: { quantity: -qtyToAdd } }));
+            const errorMsg = error.response?.data?.message || 'Failed to add to cart.';
+            addToast(errorMsg, 'error');
+        } finally {
+            setIsAddingToCart(false);
+        }
     };
 
     const handleBuyNow = () => {
@@ -256,10 +261,20 @@ export default function ProductShow({ product, relatedProducts = [], isWorkshopI
 
         const nextWishlisted = toggleWishlistedProduct(product, auth?.user?.id);
         setIsWishlisted(nextWishlisted);
-        addToast(
-            nextWishlisted ? 'Saved to your wishlist. Open Saved to view it.' : 'Removed from your wishlist.',
-            'success',
-        );
+        if (nextWishlisted) {
+            addToast('Saved to your wishlist.', 'success');
+        } else {
+            addToast(
+                'Removed from your wishlist.',
+                'info',
+                4000,
+                () => {
+                    const restored = toggleWishlistedProduct(product, auth?.user?.id);
+                    setIsWishlisted(restored);
+                },
+                'Undo'
+            );
+        }
     };
 
     const isAdmin = auth?.user?.role === 'super_admin' || auth?.user?.role === 'admin';

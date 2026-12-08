@@ -124,7 +124,8 @@ export default function SwipeableCartItemRow({
                 style={{
                     transform: translateX !== 0 ? `translateX(${translateX}px)` : undefined,
                     transitionProperty: isDragging ? 'none' : 'transform',
-                    transitionDuration: isDragging ? '0ms' : '200ms'
+                    transitionDuration: isDragging ? '0ms' : '220ms',
+                    transitionTimingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)',
                 }}
                 className={`relative z-10 grid grid-cols-1 gap-3 px-4 py-4 items-center bg-white sm:grid-cols-12 sm:gap-4 sm:transform-none ${
                     isRemoving ? 'opacity-50' : ''
@@ -209,23 +210,23 @@ export default function SwipeableCartItemRow({
                 <div className="sm:col-span-2 flex items-center justify-between sm:block">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">Quantity</span>
                     <div className="flex justify-end sm:justify-center">
-                        <div className="flex items-center border border-gray-200 rounded">
+                        <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden">
                             <button
                                 type="button"
                                 onClick={() => onUpdateQty(cartKey, item.qty, -1, minQty)}
                                 disabled={item.qty <= minQty || isUpdating}
-                                className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                                className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-50 active:scale-90 transition-[background-color,color,transform] duration-150 disabled:opacity-30 disabled:cursor-not-allowed"
                             >
                                 <Minus size={12} />
                             </button>
-                            <span className="w-8 text-center text-sm font-medium text-gray-900">
+                            <span className="w-8 text-center text-sm font-semibold tabular-nums text-gray-900">
                                 {isUpdating ? <Loader2 size={12} className="animate-spin mx-auto" /> : item.qty}
                             </span>
                             <button
                                 type="button"
                                 onClick={() => onUpdateQty(cartKey, item.qty, 1, minQty)}
                                 disabled={isUpdating || (Boolean(item.stock) && item.qty >= item.stock)}
-                                className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                                className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-50 active:scale-90 transition-[background-color,color,transform] duration-150 disabled:opacity-30 disabled:cursor-not-allowed"
                                 title={item.stock && item.qty >= item.stock ? `Maximum available stock reached (${item.stock})` : 'Increase quantity'}
                             >
                                 <Plus size={12} />
@@ -238,14 +239,14 @@ export default function SwipeableCartItemRow({
                 <div className="sm:col-span-2 flex items-center justify-between sm:justify-end gap-3">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">Total</span>
                     <div className="flex items-center gap-3">
-                        <span className="text-sm font-semibold text-clay-600">
+                        <span className="text-sm font-semibold tabular-nums text-clay-600">
                             {currency.format((Number(item.price) || 0) * (Number(item.qty) || 0))}
                         </span>
                         <button 
                             type="button"
                             onClick={() => onRemove(cartKey)}
                             disabled={isRemoving}
-                            className="hidden sm:flex w-7 h-7 items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition"
+                            className="hidden sm:flex w-7 h-7 items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg active:scale-90 transition-[background-color,color,transform] duration-150"
                             title="Remove from cart"
                         >
                             {isRemoving ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}

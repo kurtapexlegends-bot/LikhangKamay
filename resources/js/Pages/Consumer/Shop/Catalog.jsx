@@ -164,6 +164,20 @@ export default function Catalog(props) {
 
     const handleSortChange = (sort) => {
         setSortBy(sort);
+        setProducts((prev) => {
+            if (!Array.isArray(prev) || prev.length <= 1) return prev;
+            const copy = [...prev];
+            if (sort === 'price_low') {
+                return copy.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+            }
+            if (sort === 'price_high') {
+                return copy.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+            }
+            if (sort === 'rating') {
+                return copy.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
+            }
+            return prev;
+        });
         applyFilters({ sort });
     };
 

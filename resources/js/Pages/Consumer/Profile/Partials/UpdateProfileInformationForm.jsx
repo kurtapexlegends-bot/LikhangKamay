@@ -1,8 +1,7 @@
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
-import PrimaryButton from '@/Components/PrimaryButton';
+import MorphingSubmitButton from '@/Components/MorphingSubmitButton';
 import TextInput from '@/Components/TextInput';
-import { Transition } from '@headlessui/react';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import { AlertTriangle, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -258,19 +257,14 @@ export default function UpdateProfileInformation({
                 )}
 
                 <div className="flex items-center gap-4 pt-2">
-                    <PrimaryButton disabled={processing}>
-                        {processing ? 'Saving...' : 'Save Changes'}
-                    </PrimaryButton>
-
-                    <Transition
-                        show={recentlySuccessful}
-                        enter="transition ease-in-out"
-                        enterFrom="opacity-0"
-                        leave="transition ease-in-out"
-                        leaveTo="opacity-0"
-                    >
-                        <p className="text-sm text-stone-500 font-bold">Saved.</p>
-                    </Transition>
+                    <MorphingSubmitButton
+                        processing={processing}
+                        recentlySuccessful={recentlySuccessful}
+                        hasErrors={Object.keys(errors).length > 0}
+                        idleLabel="Save Changes"
+                        processingLabel="Saving..."
+                        savedLabel="Saved"
+                    />
                 </div>
             </form>
 

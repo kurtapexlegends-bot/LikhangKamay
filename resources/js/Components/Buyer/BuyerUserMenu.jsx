@@ -2,6 +2,7 @@
 import React from 'react';
 import Dropdown from '@/Components/Dropdown';
 import UserAvatar from '@/Components/UserAvatar';
+import useNetworkStatus from '@/hooks/useNetworkStatus';
 import { 
     ChevronDown, User, ShoppingBag, Heart, Clock, Shield, LogOut, HelpCircle 
 } from 'lucide-react';
@@ -12,7 +13,9 @@ export default function BuyerUserMenu({
     sellerWorkspaceHref, 
     workspaceLabel 
 }) {
+    const { canPrefetch } = useNetworkStatus();
     if (!user) return null;
+    const hoverPrefetch = canPrefetch ? 'hover' : false;
 
     return (
         <div className="relative">
@@ -39,21 +42,21 @@ export default function BuyerUserMenu({
                     </div>
                     {user.role !== 'artisan' || user.artisan_status !== 'pending' ? (
                         <>
-                            <Dropdown.Link href={route('profile.edit')}>
+                            <Dropdown.Link href={route('profile.edit')} prefetch={hoverPrefetch}>
                                 <User size={16} className="inline mr-2"/> Profile Settings
                             </Dropdown.Link>
-                            <Dropdown.Link href={route('my-orders.index')}>
+                            <Dropdown.Link href={route('my-orders.index')} prefetch={hoverPrefetch}>
                                 <ShoppingBag size={16} className="inline mr-2"/> My Purchases
                             </Dropdown.Link>
-                            <Dropdown.Link href={route('saved.index')}>
+                            <Dropdown.Link href={route('saved.index')} prefetch={hoverPrefetch}>
                                 <Heart size={16} className="inline mr-2"/> Saved
                             </Dropdown.Link>
-                            <Dropdown.Link href={route('help.index')}>
+                            <Dropdown.Link href={route('help.index')} prefetch={hoverPrefetch}>
                                 <HelpCircle size={16} className="inline mr-2"/> Help Center
                             </Dropdown.Link>
                         </>
                     ) : (
-                        <Dropdown.Link href={route('artisan.pending')} className="text-amber-600 font-bold bg-amber-50/50">
+                        <Dropdown.Link href={route('artisan.pending')} prefetch={hoverPrefetch} className="text-amber-600 font-bold bg-amber-50/50">
                             <span className="flex items-center">
                                 <Clock size={16} className="inline mr-2" />
                                 Application Status
@@ -62,7 +65,7 @@ export default function BuyerUserMenu({
                     )}
                     {/* ADMIN LINK */}
                     {(user.role === 'super_admin' || user.role === 'admin') && (
-                        <Dropdown.Link href={route('admin.dashboard')} className="text-stone-900 font-bold bg-stone-50 border-b border-stone-100">
+                        <Dropdown.Link href={route('admin.dashboard')} prefetch={hoverPrefetch} className="text-stone-900 font-bold bg-stone-50 border-b border-stone-100">
                             <span className="flex items-center text-stone-700">
                                 <Shield size={16} className="inline mr-2" />
                                 Admin Dashboard
@@ -71,7 +74,7 @@ export default function BuyerUserMenu({
                     )}
                     {/* SELLER LINK */}
                     {sellerWorkspaceHref && (
-                        <Dropdown.Link href={sellerWorkspaceHref} className="text-clay-600 font-bold bg-clay-50/50">
+                        <Dropdown.Link href={sellerWorkspaceHref} prefetch={hoverPrefetch} className="text-clay-600 font-bold bg-clay-50/50">
                             <span className="flex items-center">
                                 <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />

@@ -54,11 +54,18 @@ class NotificationController extends Controller
     /**
      * Mark a specific notification as read for the current user account.
      */
-    public function markAsRead(string $id)
+    public function markAsRead(Request $request, string $id)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
         $user->markWorkspaceNotificationAsRead($id);
+
+        if ($request->wantsJson() && !$request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'unread_count' => $user->getUnreadNotificationsQuery()->count(),
+            ]);
+        }
 
         return back();
     }
@@ -66,38 +73,66 @@ class NotificationController extends Controller
     /**
      * Mark all notifications as read for the current user account.
      */
-    public function markAllAsRead()
+    public function markAllAsRead(Request $request)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
         $user->markAllWorkspaceNotificationsAsRead();
 
+        if ($request->wantsJson() && !$request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'unread_count' => 0,
+            ]);
+        }
+
         return back();
     }
 
-    public function markAsUnread(string $id)
+    public function markAsUnread(Request $request, string $id)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
         $user->markWorkspaceNotificationAsUnread($id);
 
+        if ($request->wantsJson() && !$request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'unread_count' => $user->getUnreadNotificationsQuery()->count(),
+            ]);
+        }
+
         return back();
     }
 
-    public function destroy(string $id)
+    public function destroy(Request $request, string $id)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
         $user->deleteWorkspaceNotification($id);
 
+        if ($request->wantsJson() && !$request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'unread_count' => $user->getUnreadNotificationsQuery()->count(),
+            ]);
+        }
+
         return back();
     }
 
-    public function destroyAll()
+    public function destroyAll(Request $request)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
         $user->deleteAllWorkspaceNotifications();
+
+        if ($request->wantsJson() && !$request->header('X-Inertia')) {
+            return response()->json([
+                'success' => true,
+                'unread_count' => 0,
+            ]);
+        }
 
         return back();
     }

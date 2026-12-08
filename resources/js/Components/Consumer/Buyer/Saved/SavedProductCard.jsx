@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link } from '@inertiajs/react';
 import { Heart, ShoppingCart, Eye, Check } from 'lucide-react';
 import { resolveImageUrl } from '@/lib/media';
+import useNetworkStatus from '@/hooks/useNetworkStatus';
+import ProgressiveImage from '@/Components/ProgressiveImage';
 
 const formatPrice = (value) => Number(value || 0).toLocaleString('en-PH', {
     minimumFractionDigits: 2,
@@ -18,6 +20,8 @@ export default function SavedProductCard({
     onAddToCart,
 }) {
     const [isAdding, setIsAdding] = useState(false);
+    const { canPrefetch } = useNetworkStatus();
+    const hoverPrefetch = canPrefetch ? 'hover' : false;
 
     const handleAddToCartClick = async (e) => {
         e.preventDefault();
@@ -36,7 +40,7 @@ export default function SavedProductCard({
             onClick={(e) => {
                 if (isBulkEdit) onToggleSelect(e, product.id);
             }}
-            className={`group relative flex flex-col overflow-hidden rounded-xl border bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+            className={`group relative flex flex-col overflow-hidden rounded-xl border bg-white shadow-2xs hover-lift hover:shadow-md ${
                 isBulkEdit && isSelected
                     ? 'border-clay-600 ring-2 ring-clay-200 cursor-pointer'
                     : isBulkEdit
@@ -46,17 +50,11 @@ export default function SavedProductCard({
         >
             {/* Square Image Thumbnail Container */}
             <div className="relative aspect-square w-full bg-stone-100 overflow-hidden select-none">
-                <Link href={route('product.show', product.slug)} className="block w-full h-full">
-                    <img
+                <Link href={route('product.show', product.slug)} prefetch={hoverPrefetch} className="block w-full h-full">
+                    <ProgressiveImage
                         src={resolveImageUrl(product.image || product.img)}
                         alt={product.name}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        onError={(e) => {
-                            e.target.onerror = null;
-                            e.target.src = '/images/placeholder.svg';
-                        }}
+                        className="h-full w-full object-cover transition-transform duration-300 ease-snappy group-hover:scale-105"
                     />
                 </Link>
 
@@ -115,6 +113,7 @@ export default function SavedProductCard({
                 {product.sellerSlug ? (
                     <Link
                         href={route('shop.seller', product.sellerSlug)}
+                        prefetch={hoverPrefetch}
                         onClick={(e) => e.stopPropagation()}
                         className="text-[10px] font-semibold text-clay-700 hover:text-clay-800 transition-colors truncate block mb-0.5"
                     >
@@ -129,6 +128,7 @@ export default function SavedProductCard({
                 {/* Product Title */}
                 <Link
                     href={route('product.show', product.slug)}
+                    prefetch={hoverPrefetch}
                     className="line-clamp-2 text-xs font-bold text-stone-900 group-hover:text-clay-800 transition-colors leading-tight mb-2 min-h-[2rem]"
                 >
                     {product.name}

@@ -149,8 +149,18 @@ export default function BuyerNavbar({ hideMobileDock = false }) {
         }
 
         const handleCartAnimate = (e) => {
-            const addedQty = e.detail?.quantity || 1;
-            setLocalCartCount(prev => prev + addedQty);
+            const addedQty = Number(e.detail?.quantity ?? 1);
+            setLocalCartCount((prev) => {
+                const next = Math.max(0, prev + addedQty);
+                try {
+                    localStorage.setItem('lk_cart_count', String(next));
+                } catch {
+                    // ignore storage errors
+                }
+                return next;
+            });
+
+            if (addedQty <= 0) return;
 
             const icon = document.querySelector('.cart-icon-svg');
             const badge = document.querySelector('.cart-badge');
@@ -164,7 +174,19 @@ export default function BuyerNavbar({ hideMobileDock = false }) {
                 badge.classList.remove('animate-badge-pop');
                 void badge.offsetWidth;
                 badge.classList.add('animate-badge-pop');
-                setTimeout(() => badge.classList.remove('animate-badge-pop'), 300);
+                setTimeout(() => badge.classList.remove('animate-badge-pop'), 240);
+            }
+        };
+
+        const handleCartCountSync = (e) => {
+            if (typeof e.detail?.count === 'number') {
+                const clamped = Math.max(0, e.detail.count);
+                setLocalCartCount(clamped);
+                try {
+                    localStorage.setItem('lk_cart_count', String(clamped));
+                } catch {
+                    // ignore storage errors
+                }
             }
         };
 
@@ -173,11 +195,13 @@ export default function BuyerNavbar({ hideMobileDock = false }) {
         };
 
         window.addEventListener('cart-add-animate', handleCartAnimate);
+        window.addEventListener('cart-count-sync', handleCartCountSync);
         window.addEventListener('toggle-mobile-search', handleToggleSearch);
         
         return () => {
             window.removeEventListener('scroll', handleScroll);
             window.removeEventListener('cart-add-animate', handleCartAnimate);
+            window.removeEventListener('cart-count-sync', handleCartCountSync);
             window.removeEventListener('toggle-mobile-search', handleToggleSearch);
         };
     }, []);
@@ -199,7 +223,7 @@ export default function BuyerNavbar({ hideMobileDock = false }) {
                 <div className={`hidden md:flex flex-nowrap justify-between items-center gap-8 transition-all duration-300 ${isScrolled ? 'md:h-14' : 'md:h-20'}`}>
                     
                     {/* LOGO */}
-                    <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-2.5 flex-shrink-0 group">
+                    <Link href="/" prefetch={canPrefetch ? 'hover' : false} className="flex min-w-0 items-center gap-2 sm:gap-2.5 flex-shrink-0 group">
                         <img
                             src={platform?.logo || '/images/logo.png'}
                             alt="Logo"
@@ -258,8 +282,9 @@ export default function BuyerNavbar({ hideMobileDock = false }) {
                             <>
                                 {showBuyerChat && (
                                     <Link 
-                                        href={route('buyer.chat')} 
-                                        className="inline-flex items-center justify-center p-2 text-gray-400 hover:text-clay-600 hover:bg-clay-50 rounded-full transition-all active:scale-95 group"
+                                        href={route('buyer.chat')}
+                                        prefetch={canPrefetch ? 'hover' : false}
+                                        className="inline-flex items-center justify-center p-2 text-gray-400 hover:text-clay-600 hover:bg-clay-50 rounded-full transition-[color,background-color,transform] duration-150 active:scale-[0.95] group"
                                     >
                                         <div className="relative inline-flex">
                                             <MessageCircle size={20} className="group-hover:scale-110 transition-transform" />

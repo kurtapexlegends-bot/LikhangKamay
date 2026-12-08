@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { 
     Bell, Package, MessageCircle, Star, AlertTriangle, Check, 
     MoreHorizontal, Trash2, MailOpen, Mail, Award, PackageCheck, 
@@ -50,7 +51,19 @@ export default function NotificationDropdown() {
     const [confirmClearOpen, setConfirmClearOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [relativeNow, setRelativeNow] = useState(() => Date.now());
+    const shouldReduceMotion = useReducedMotion();
     const dropdownRef = useRef(null);
+
+    const syncUnreadCount = (nextCount) => {
+        const clamped = Math.max(0, Number(nextCount) || 0);
+        setLocalUnreadNotificationCount(clamped);
+        try {
+            localStorage.setItem('lk_unread_notifications', String(clamped));
+        } catch {
+            // ignore storage errors
+        }
+        window.dispatchEvent(new CustomEvent('notifications-count-sync', { detail: { count: clamped } }));
+    };
 
     // Sync local notifications when props.notifications updates (e.g. from reload or realtime sync)
     useEffect(() => {
@@ -324,40 +337,108 @@ export default function NotificationDropdown() {
     };
 
     const handleMarkAsRead = (id, url = null, shouldNavigate = true) => {
-        setLocalNotifications(prev => prev.map(n => n.id === id ? { ...n, read_at: new Date().toISOString() } : n));
-        router.post(route('notifications.read', id), {}, {
-            preserveScroll: true,
-            onSuccess: () => {
-                if (shouldNavigate && url) {
-                    setIsOpen(false);
-                    setActiveMenu(null);
-                    router.visit(url, {
-                        preserveScroll: true,
-                    });
+        const prevNotifications = localNotifications;
+        const prevUnread = localUnreadNotificationCount;
+        const target = localNotifications.find(n => n.id === id);
+        const wasUnread = target && !target.read_at;
+
+        setLocalNotifications(prev => prev.map(n => n.id === id ? { ...n, read_at: n.read_at || new Date().toISOString() } : n));
+        if (wasUnread) {
+            syncUnreadCount(prevUnread - 1);
+        }
+
+        if (shouldNavigate && url) {
+            setIsOpen(false);
+            setActiveMenu(null);
+            axios.post(route('notifications.read', id), {}, { headers: { Accept: 'application/json' } })
+                .then((res) => {
+                    if (typeof res.data?.unread_count === 'number') {
+                        syncUnreadCount(res.data.unread_count);
+                    }
+                })
+                .catch(() => {});
+            router.visit(url, { preserveScroll: true });
+            return;
+        }
+
+        axios.post(route('notifications.read', id), {}, { headers: { Accept: 'application/json' } })
+            .then((res) => {
+                if (typeof res.data?.unread_count === 'number') {
+                    syncUnreadCount(res.data.unread_count);
                 }
-            },
-        });
+            })
+            .catch(() => {
+                setLocalNotifications(prevNotifications);
+                syncUnreadCount(prevUnread);
+                window.dispatchEvent(new CustomEvent('app-toast', { detail: { type: 'error', message: 'Could not mark notification as read.' } }));
+            });
     };
 
     const handleMarkAsUnread = (e, id) => {
         e.stopPropagation();
+        const prevNotifications = localNotifications;
+        const prevUnread = localUnreadNotificationCount;
+        const target = localNotifications.find(n => n.id === id);
+        const wasRead = target && Boolean(target.read_at);
+
         setLocalNotifications(prev => prev.map(n => n.id === id ? { ...n, read_at: null } : n));
-        router.post(route('notifications.unread', id), {}, { preserveScroll: true });
+        if (wasRead) {
+            syncUnreadCount(prevUnread + 1);
+        }
         setActiveMenu(null);
+
+        axios.post(route('notifications.unread', id), {}, { headers: { Accept: 'application/json' } })
+            .then((res) => {
+                if (typeof res.data?.unread_count === 'number') {
+                    syncUnreadCount(res.data.unread_count);
+                }
+            })
+            .catch(() => {
+                setLocalNotifications(prevNotifications);
+                syncUnreadCount(prevUnread);
+                window.dispatchEvent(new CustomEvent('app-toast', { detail: { type: 'error', message: 'Could not mark notification as unread.' } }));
+            });
     };
 
     const handleDelete = (e, id) => {
         e.stopPropagation();
+        const prevNotifications = localNotifications;
+        const prevUnread = localUnreadNotificationCount;
+        const target = localNotifications.find(n => n.id === id);
+        const wasUnread = target && !target.read_at;
+
         setLocalNotifications(prev => prev.filter(n => n.id !== id));
-        router.delete(route('notifications.destroy', id), { preserveScroll: true });
+        if (wasUnread) {
+            syncUnreadCount(prevUnread - 1);
+        }
         setActiveMenu(null);
+
+        axios.delete(route('notifications.destroy', id), { headers: { Accept: 'application/json' } })
+            .then((res) => {
+                if (typeof res.data?.unread_count === 'number') {
+                    syncUnreadCount(res.data.unread_count);
+                }
+            })
+            .catch(() => {
+                setLocalNotifications(prevNotifications);
+                syncUnreadCount(prevUnread);
+                window.dispatchEvent(new CustomEvent('app-toast', { detail: { type: 'error', message: 'Could not delete notification.' } }));
+            });
     };
 
     const handleMarkAllAsRead = () => {
+        const prevNotifications = localNotifications;
+        const prevUnread = localUnreadNotificationCount;
+
         setLocalNotifications(prev => prev.map(n => ({ ...n, read_at: n.read_at || new Date().toISOString() })));
-        router.post(route('notifications.read-all'), {}, {
-            preserveScroll: true,
-        });
+        syncUnreadCount(0);
+
+        axios.post(route('notifications.read-all'), {}, { headers: { Accept: 'application/json' } })
+            .catch(() => {
+                setLocalNotifications(prevNotifications);
+                syncUnreadCount(prevUnread);
+                window.dispatchEvent(new CustomEvent('app-toast', { detail: { type: 'error', message: 'Could not mark all notifications as read.' } }));
+            });
     };
 
     const handleClearAll = () => {
@@ -365,16 +446,26 @@ export default function NotificationDropdown() {
     };
 
     const confirmClearAll = () => {
-        router.delete(route('notifications.clear-all'), { 
-            preserveScroll: true,
-            onStart: () => setProcessing(true),
-            onFinish: () => {
+        const prevNotifications = localNotifications;
+        const prevUnread = localUnreadNotificationCount;
+        const prevHasMore = hasMore;
+
+        setConfirmClearOpen(false);
+        setLocalNotifications([]);
+        setHasMore(false);
+        syncUnreadCount(0);
+        setProcessing(true);
+
+        axios.delete(route('notifications.clear-all'), { headers: { Accept: 'application/json' } })
+            .catch(() => {
+                setLocalNotifications(prevNotifications);
+                setHasMore(prevHasMore);
+                syncUnreadCount(prevUnread);
+                window.dispatchEvent(new CustomEvent('app-toast', { detail: { type: 'error', message: 'Could not clear notifications.' } }));
+            })
+            .finally(() => {
                 setProcessing(false);
-                setConfirmClearOpen(false);
-                setLocalNotifications([]);
-                setHasMore(false);
-            }
-        });
+            });
     };
 
     return (
@@ -383,10 +474,10 @@ export default function NotificationDropdown() {
             <button 
                 onClick={() => setIsOpen(!isOpen)}
                 aria-label={isOpen ? 'Close notifications' : 'Open notifications'}
-                className="inline-flex items-center justify-center rounded-full p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-clay-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-500/30 group"
+                className="inline-flex items-center justify-center rounded-full p-2 text-gray-400 transition-[color,background-color,transform] duration-150 active:scale-[0.95] hover:bg-gray-100 hover:text-clay-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-500/30 group"
             >
                 <div className="relative inline-flex">
-                    <Bell size={20} className="group-hover:scale-110 transition-transform" />
+                    <Bell size={20} className="group-hover:scale-110 transition-transform duration-150" />
                     {localUnreadNotificationCount > 0 && (
                         <span aria-hidden="true" className="absolute -top-1 -right-1.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[8px] font-bold leading-none text-white shadow-sm">
                             {localUnreadNotificationCount > 9 ? '9+' : localUnreadNotificationCount}
@@ -396,8 +487,15 @@ export default function NotificationDropdown() {
             </button>
 
             {/* Dropdown */}
+            <AnimatePresence>
             {isOpen && (
-                <div className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-auto z-50 mt-2 w-[calc(100vw-1.5rem)] sm:w-[380px] md:w-[410px] overflow-hidden rounded-2xl border border-stone-200/90 bg-white animate-in fade-in slide-in-from-top-2 duration-200 shadow-xl">
+                <motion.div
+                    initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -6 }}
+                    animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -4 }}
+                    transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                    className="origin-top-right fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-auto z-50 mt-2 w-[calc(100vw-1.5rem)] sm:w-[380px] md:w-[410px] overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xl"
+                >
                     {/* Header */}
                     <div className="flex items-center justify-between border-b border-stone-100 bg-white px-4 py-3">
                         <div className="flex items-center gap-2">
@@ -637,8 +735,9 @@ export default function NotificationDropdown() {
                             Close
                         </button>
                     </div>
-                </div>
+                </motion.div>
             )}
+            </AnimatePresence>
 
             <ConfirmationModal 
                 isOpen={confirmClearOpen}

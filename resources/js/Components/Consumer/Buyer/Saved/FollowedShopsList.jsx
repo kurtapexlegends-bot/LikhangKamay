@@ -3,8 +3,11 @@ import { Link } from '@inertiajs/react';
 import { Store, MapPin, ArrowRight, UserMinus } from 'lucide-react';
 import UserAvatar from '@/Components/UserAvatar';
 import WorkspaceEmptyState from '@/Components/WorkspaceEmptyState';
+import useNetworkStatus from '@/hooks/useNetworkStatus';
 
 export default function FollowedShopsList({ shops = [], onUnfollowShop }) {
+    const { canPrefetch } = useNetworkStatus();
+    const hoverPrefetch = canPrefetch ? 'hover' : false;
     if (!shops || shops.length === 0) {
         return (
             <WorkspaceEmptyState
@@ -28,7 +31,7 @@ export default function FollowedShopsList({ shops = [], onUnfollowShop }) {
                     <div>
                         {/* Top: Avatar, Name, Location, Unfollow */}
                         <div className="flex items-start justify-between gap-1.5 sm:gap-2.5">
-                            <Link href={route('shop.seller', shop.slug)} className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+                            <Link href={route('shop.seller', shop.slug)} prefetch={hoverPrefetch} className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
                                 <div className="relative shrink-0 select-none">
                                     <UserAvatar
                                         user={{ ...shop, shop_name: shop.name, name: shop.name }}
@@ -69,7 +72,8 @@ export default function FollowedShopsList({ shops = [], onUnfollowShop }) {
                     <div className="mt-2.5 sm:mt-3 pt-2 sm:pt-2.5 border-t border-stone-100 flex items-center justify-end">
                         <Link
                             href={route('shop.seller', shop.slug)}
-                            className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-stone-50 hover:bg-stone-900 text-stone-700 hover:text-white text-[10px] sm:text-[11px] font-bold transition-all shadow-2xs border border-stone-200/70 active:scale-95"
+                            prefetch={hoverPrefetch}
+                            className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-stone-50 hover:bg-stone-900 text-stone-700 hover:text-white text-[10px] sm:text-[11px] font-bold transition-[background-color,color,transform] duration-150 shadow-2xs border border-stone-200/70 active:scale-[0.97]"
                         >
                             <span>Visit</span>
                             <ArrowRight size={10} className="transition-transform group-hover:translate-x-0.5" />
