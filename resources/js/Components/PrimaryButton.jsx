@@ -1,5 +1,3 @@
-import { motion } from 'framer-motion';
-
 export default function PrimaryButton({
     className = '',
     disabled,
@@ -8,19 +6,17 @@ export default function PrimaryButton({
     ...props
 }) {
     return (
-        <motion.button
+        <button
             type={type}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
             {...props}
             className={
-                `inline-flex items-center rounded-xl border border-transparent bg-clay-600 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition-colors duration-300 ease-in-out hover:bg-clay-700 hover:shadow-md focus:bg-clay-700 focus:outline-none focus:ring-2 focus:ring-clay-500 focus:ring-offset-2 active:bg-clay-800 active:shadow-sm ${
-                    disabled && 'opacity-25'
+                `inline-flex items-center rounded-xl border border-transparent bg-clay-600 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition-[background-color,box-shadow,transform] duration-150 ease-snappy hover:bg-clay-700 hover:shadow-md focus:bg-clay-700 focus:outline-none focus:ring-2 focus:ring-clay-500 focus:ring-offset-2 active:bg-clay-800 active:shadow-sm active:scale-[0.97] disabled:active:scale-100 ${
+                    disabled ? 'opacity-40 cursor-not-allowed' : ''
                 } ` + className
             }
             disabled={disabled}
         >
             {children}
-        </motion.button>
+        </button>
     );
 }

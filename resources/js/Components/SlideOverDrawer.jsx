@@ -32,14 +32,14 @@ export default function SlideOverDrawer({
                 {/* Backdrop */}
                 <TransitionChild
                     as={Fragment}
-                    enter="ease-out duration-500"
+                    enter="transition-opacity ease-snappy duration-[240ms]"
                     enterFrom="opacity-0"
                     enterTo="opacity-100"
-                    leave="ease-in duration-400"
+                    leave="transition-opacity ease-snappy duration-[180ms]"
                     leaveFrom="opacity-100"
                     leaveTo="opacity-0"
                 >
-                    <div className="fixed inset-0 bg-stone-900/40 backdrop-blur-[2px] transition-opacity" />
+                    <div className="fixed inset-0 bg-stone-900/40 backdrop-blur-[2px]" />
                 </TransitionChild>
 
                 {/* Sliding Panel */}
@@ -52,10 +52,10 @@ export default function SlideOverDrawer({
                         }`}>
                             <TransitionChild
                                 as={Fragment}
-                                enter="transform transition-transform duration-500 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
+                                enter="transform transition-transform duration-[280ms] ease-drawer"
                                 enterFrom={isRight ? 'translate-x-full' : 'translate-y-full lg:translate-y-0 lg:translate-x-full'}
                                 enterTo={isRight ? 'translate-x-0' : 'translate-y-0 lg:translate-x-0'}
-                                leave="transform transition-transform duration-400 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
+                                leave="transform transition-transform duration-200 ease-drawer"
                                 leaveFrom={isRight ? 'translate-x-0' : 'translate-y-0 lg:translate-x-0'}
                                 leaveTo={isRight ? 'translate-x-full' : 'translate-y-full lg:translate-y-0 lg:translate-x-full'}
                             >

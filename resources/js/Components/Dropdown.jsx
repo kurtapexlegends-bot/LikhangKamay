@@ -72,12 +72,12 @@ const Content = ({ align = 'right', width = '48', contentClasses = 'py-1 bg-whit
         <Transition
             as={Fragment}
             show={open}
-            enter="transition-all ease-out duration-300"
-            enterFrom="opacity-0 scale-95 translate-y-2"
+            enter="transition-[opacity,transform] ease-snappy duration-[180ms]"
+            enterFrom="opacity-0 scale-[0.96] translate-y-1"
             enterTo="opacity-100 scale-100 translate-y-0"
-            leave="transition-all ease-in duration-150"
+            leave="transition-[opacity,transform] ease-snappy duration-[120ms]"
             leaveFrom="opacity-100 scale-100 translate-y-0"
-            leaveTo="opacity-0 scale-95 translate-y-2"
+            leaveTo="opacity-0 scale-[0.96] translate-y-1"
         >
             <div
                 className={`absolute z-50 rounded-2xl shadow-xl border border-gray-100 bg-white overflow-hidden ${alignmentClasses} ${widthClasses}`}

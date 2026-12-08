@@ -1,21 +1,23 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 
-const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-        opacity: 1,
-        transition: {
-            staggerChildren: 0.1,
-            delayChildren: 0.1
-        }
-    }
-};
+const EASE_OUT = [0.23, 1, 0.32, 1];
 
-export default function StaggerContainer({ children, className = "" }) {
+export default function StaggerContainer({ children, className = '' }) {
+    const shouldReduceMotion = useReducedMotion();
+
     return (
         <motion.div
-            variants={containerVariants}
+            variants={{
+                hidden: { opacity: 0 },
+                show: {
+                    opacity: 1,
+                    transition: {
+                        staggerChildren: shouldReduceMotion ? 0 : 0.04,
+                        delayChildren: shouldReduceMotion ? 0 : 0.02,
+                    },
+                },
+            }}
             initial="hidden"
             animate="show"
             className={className}
@@ -25,22 +27,24 @@ export default function StaggerContainer({ children, className = "" }) {
     );
 }
 
-export const StaggerItem = ({ children, className = "" }) => {
-    const itemVariants = {
-        hidden: { opacity: 0, y: 15 },
-        show: { 
-            opacity: 1, 
-            y: 0,
-            transition: {
-                type: "spring",
-                bounce: 0.3,
-                duration: 0.6
-            }
-        }
-    };
+export const StaggerItem = ({ children, className = '' }) => {
+    const shouldReduceMotion = useReducedMotion();
 
     return (
-        <motion.div variants={itemVariants} className={className}>
+        <motion.div
+            variants={{
+                hidden: shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 },
+                show: {
+                    opacity: 1,
+                    y: 0,
+                    transition: {
+                        duration: shouldReduceMotion ? 0.14 : 0.24,
+                        ease: EASE_OUT,
+                    },
+                },
+            }}
+            className={className}
+        >
             {children}
         </motion.div>
     );

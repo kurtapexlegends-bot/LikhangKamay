@@ -15,6 +15,12 @@
         -ms-overflow-style: none;  /* IE and Edge */
         scrollbar-width: none;  /* Firefox */
     }
+    .ease-snappy {
+        transition-timing-function: var(--ease-out);
+    }
+    .ease-drawer {
+        transition-timing-function: var(--ease-drawer);
+    }
 }
 
 /* Global custom scrollbar for premium feel */
@@ -52,11 +58,17 @@
     scrollbar-color: rgba(0, 0, 0, 0.12) transparent;
 }
 
-/* Page content entrance — GPU-accelerated, non-blocking */
+:root {
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Page content entrance — GPU-accelerated, non-blocking, reduced-motion safe */
 @keyframes page-enter {
     from {
         opacity: 0;
-        transform: translateY(3px);
+        transform: translateY(4px);
     }
     to {
         opacity: 1;
@@ -64,14 +76,58 @@
     }
 }
 
+@keyframes page-fade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
 .animate-page-enter {
-    animation: page-enter 0.18s ease-out both;
+    animation: page-fade 150ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .animate-page-enter {
+        animation: page-enter 180ms var(--ease-out) both;
+    }
+}
+
+/* Tactile press & touch-safe hover utilities */
+.press-tactile {
+    transition: transform 140ms var(--ease-out);
+}
+
+.press-tactile:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .hover-lift {
+        transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 180ms ease;
+    }
+
+    .hover-lift:hover {
+        transform: translateY(-2px);
+    }
+}
+
+/* Native View Transitions — crisp 160ms crossfade */
+@media (prefers-reduced-motion: no-preference) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 160ms;
+        animation-timing-function: var(--ease-out);
+    }
 }
 
 /* Inertia progress bar styling */
 #nprogress .bar {
     height: 2.5px !important;
     background: linear-gradient(90deg, #c07251, #a65638) !important;
+    transition: transform 160ms var(--ease-out) !important;
 }
 #nprogress .peg {
     box-shadow: 0 0 10px #c07251, 0 0 5px #c07251 !important;
@@ -141,26 +197,37 @@ body.has-sticky-action-bar .mobile-dock {
 
 @keyframes cart-shake {
     0%, 100% { transform: rotate(0deg) scale(1); }
-    25% { transform: rotate(-15deg) scale(1.2); }
-    50% { transform: rotate(15deg) scale(1.2); }
-    75% { transform: rotate(-10deg) scale(1.1); }
+    25% { transform: rotate(-12deg) scale(1.16); }
+    50% { transform: rotate(12deg) scale(1.16); }
+    75% { transform: rotate(-6deg) scale(1.08); }
 }
 
 .animate-cart-shake {
-    animation: cart-shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+    animation: cart-shake 360ms var(--ease-out) both;
 }
 
 .animate-badge-pop {
-    transform: scale(1.4);
+    transform: scale(1.28);
+    transition: transform 160ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-cart-shake {
+        animation: none;
+    }
+    .animate-badge-pop {
+        transform: none;
+    }
 }
 
 @keyframes toast-shrink {
-    from { width: 100%; }
-    to { width: 0%; }
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
 }
 
 .animate-toast-shrink {
     animation: toast-shrink linear forwards;
+    transform-origin: left center;
 }
 
 /* Prevent iOS Safari automatic viewport zooming on text inputs */
