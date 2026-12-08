@@ -1,6 +1,6 @@
 import React from 'react';
 import { Plus, Trash2, Check, Sparkles, CheckCircle2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 export default function TaskChecklist({
     tasks,
@@ -10,12 +10,13 @@ export default function TaskChecklist({
     onToggleTask,
     onDeleteTask,
 }) {
+    const shouldReduceMotion = useReducedMotion();
     const totalCount = tasks.length;
     const completedCount = tasks.filter((t) => t.completed).length;
     const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
     return (
-        <div className="space-y-5 animate-in fade-in duration-300">
+        <div className="space-y-5">
             {/* Task Progress Header */}
             {totalCount > 0 && (
                 <div className="p-4 rounded-2xl border border-stone-200/70 bg-stone-50/50 space-y-2">
@@ -24,16 +25,16 @@ export default function TaskChecklist({
                             <CheckCircle2 size={15} className={progressPercent === 100 ? 'text-emerald-600' : 'text-clay-600'} />
                             <span className="text-xs font-extrabold text-stone-900">Shift Task Progress</span>
                         </div>
-                        <span className="text-xs font-mono font-extrabold text-stone-700">
+                        <span className="text-xs font-mono font-extrabold tabular-nums text-stone-700">
                             {completedCount} / {totalCount} ({progressPercent}%)
                         </span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-stone-200/80 overflow-hidden p-0.5">
                         <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${progressPercent}%` }}
-                            transition={{ duration: 0.4, ease: 'easeOut' }}
-                            className={`h-full rounded-full ${
+                            initial={false}
+                            animate={{ scaleX: progressPercent / 100 }}
+                            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.23, 1, 0.32, 1] }}
+                            className={`h-full w-full origin-left rounded-full ${
                                 progressPercent === 100
                                     ? 'bg-emerald-500'
                                     : 'bg-clay-600'
@@ -68,11 +69,11 @@ export default function TaskChecklist({
                         tasks.map((task) => (
                             <motion.div
                                 key={task.id}
-                                layout
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -10 }}
-                                transition={{ duration: 0.2 }}
+                                layout={!shouldReduceMotion}
+                                initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                                animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                                exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                                 className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all duration-200 ${
                                     task.completed
                                         ? 'bg-stone-50/60 border-stone-100/90'

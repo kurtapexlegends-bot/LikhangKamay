@@ -19,10 +19,12 @@ import ShiftConsolePanel from '@/Components/Staff/Dashboard/ShiftConsolePanel';
 import MobileShiftSheet from '@/Components/Staff/Dashboard/MobileShiftSheet';
 import StaffAttendanceDock from '@/Components/Seller/Sidebar/StaffAttendanceDock';
 import { getDefaultChecklistForVariant } from '@/config/staffChecklists';
+import { useToast } from '@/Components/ToastContext';
 
 const StaffClockInModal = lazy(() => import('@/Components/Staff/Dashboard/StaffClockInModal'));
 
 export default function StaffDashboard({ auth, hub }) {
+    const { addToast } = useToast();
     const { openSidebar } = useSellerWorkspaceShell();
     const [activeTab, setActiveTab] = useState('tools'); // 'tools' or 'checklist'
     const [isShiftSheetOpen, setIsShiftSheetOpen] = useState(false);
@@ -95,7 +97,25 @@ export default function StaffDashboard({ auth, hub }) {
     };
 
     const handleDeleteTask = (taskId) => {
-        setTasks(prev => prev.filter(task => task.id !== taskId));
+        const deletedIndex = tasks.findIndex((task) => task.id === taskId);
+        const deletedTask = deletedIndex >= 0 ? tasks[deletedIndex] : null;
+        if (!deletedTask) return;
+
+        setTasks((prev) => prev.filter((task) => task.id !== taskId));
+        addToast(
+            `Removed "${deletedTask.text}" from checklist.`,
+            'info',
+            4500,
+            () => {
+                setTasks((prev) => {
+                    if (prev.some((t) => t.id === deletedTask.id)) return prev;
+                    const next = [...prev];
+                    next.splice(Math.min(deletedIndex, next.length), 0, deletedTask);
+                    return next;
+                });
+            },
+            'Undo'
+        );
     };
 
     return (

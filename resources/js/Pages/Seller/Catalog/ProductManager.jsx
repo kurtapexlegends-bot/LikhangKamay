@@ -107,6 +107,7 @@ export default function ProductManager({
                             toggleVisibleSelection={state.toggleVisibleSelection}
                             canEditProducts={state.canEditProducts}
                             handleQuickRestock={state.handleQuickRestock}
+                            handleQuickToggleStatus={state.handleQuickToggleStatus}
                             openRestockModal={state.openRestockModal}
                             openDeductModal={state.openDeductModal}
                             openDiscountModal={state.openDiscountModal}

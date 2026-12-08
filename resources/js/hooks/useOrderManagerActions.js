@@ -10,6 +10,8 @@ export default function useOrderManagerActions({
     selectedOrderIds = [],
     setSelectedOrderIds = () => {},
     addToast = () => {},
+    applyOptimisticUpdate = () => {},
+    clearOptimisticUpdate = () => {},
 }) {
     // Modal states
     const [bookingOrderId, setBookingOrderId] = useState(null);
@@ -81,16 +83,23 @@ export default function useOrderManagerActions({
             isDestructive,
             processing: false,
             action: () => {
+                setConfirmModal(c => ({ ...c, isOpen: false, processing: false }));
+                applyOptimisticUpdate(orderId, { status: newStatus, _pending: true });
+
                 router.post(route("orders.update", orderId), { status: newStatus }, {
                     preserveScroll: true,
-                    onStart: () => setConfirmModal(c => ({ ...c, processing: true })),
-                    onSuccess: () => {
-                        setConfirmModal(c => ({ ...c, isOpen: false, processing: false }));
-                        if (newStatus === "Processing") {
+                    only: ["orders", "tabCounts", "flash", "errors"],
+                    onError: (errs) => {
+                        clearOptimisticUpdate(orderId);
+                        addToast(errs?.status || errs?.message || "Could not update order status.", "error");
+                    },
+                    onSuccess: (page) => {
+                        if (page?.props?.flash?.error) {
+                            clearOptimisticUpdate(orderId);
+                        } else if (newStatus === "Processing") {
                             addToast("Supply quantities have been deducted for this production run.", "success");
                         }
                     },
-                    onFinish: () => setConfirmModal(c => ({ ...c, processing: false })),
                 });
             },
         });
@@ -263,9 +272,21 @@ export default function useOrderManagerActions({
     };
 
     const markAsPaidAction = (orderId) => {
-        if (canEditOrders) {
-            router.post(route("orders.payment-status", orderId), { payment_status: "paid" }, { preserveScroll: true });
-        }
+        if (!canEditOrders) return;
+        applyOptimisticUpdate(orderId, { payment_status: "paid", _pending: true });
+        router.post(route("orders.payment-status", orderId), { payment_status: "paid" }, {
+            preserveScroll: true,
+            only: ["orders", "tabCounts", "flash", "errors"],
+            onError: (errs) => {
+                clearOptimisticUpdate(orderId);
+                addToast(errs?.payment_status || errs?.message || "Could not mark order as paid.", "error");
+            },
+            onSuccess: (page) => {
+                if (page?.props?.flash?.error) {
+                    clearOptimisticUpdate(orderId);
+                }
+            },
+        });
     };
 
     const handleBulkFulfill = () => {

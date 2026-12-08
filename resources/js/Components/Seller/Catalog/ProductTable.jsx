@@ -24,6 +24,7 @@ export default function ProductTable({
     toggleVisibleSelection,
     canEditProducts,
     handleQuickRestock,
+    handleQuickToggleStatus,
     openRestockModal,
     openDeductModal,
     openDiscountModal,
@@ -163,6 +164,26 @@ export default function ProductTable({
                                             }`}
                                         >
                                             {product.status === "rejected" ? "Needs Revision" : "Flagged"}
+                                        </button>
+                                    ) : (product.status === "Active" || product.status === "Draft") && canEditProducts && handleQuickToggleStatus ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleQuickToggleStatus(product)}
+                                            disabled={Boolean(product._statusPending)}
+                                            title={product.status === "Active" ? "Click to switch to Draft" : "Click to publish Active"}
+                                            className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer transition-[background-color,border-color,color,transform] duration-150 ease-snappy active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-500/40 ${
+                                                product.status === "Active"
+                                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200/70 hover:bg-emerald-100/70"
+                                                    : "bg-stone-100 text-stone-700 border border-stone-200 hover:bg-stone-200/70"
+                                            } ${product._statusPending ? "opacity-75" : ""}`}
+                                        >
+                                            <span
+                                                aria-hidden="true"
+                                                className={`h-1.5 w-1.5 rounded-full ${
+                                                    product.status === "Active" ? "bg-emerald-500" : "bg-stone-400"
+                                                } ${product._statusPending ? "animate-pulse" : ""}`}
+                                            />
+                                            <span>{product.status}</span>
                                         </button>
                                     ) : (
                                         <span

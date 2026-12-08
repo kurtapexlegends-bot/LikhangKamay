@@ -35,9 +35,56 @@ const readStoredOrderManagerView = () => {
     } catch { return null; }
 };
 
+const mapStatusToTab = (status) => {
+    if (status === "Cancelled" || status === "Rejected") return "Cancelled";
+    if (status === "Ready for Pickup") return "To Pickup";
+    if (status === "Refund/Return") return "Returns";
+    return status;
+};
+
 export default function OrderManager({ auth, orders = [], tabCounts, filters: propFilters }) {
     const { addToast } = useToast();
-    const paginatedOrders = Array.isArray(orders) ? orders : (orders?.data || []);
+    const rawPaginatedOrders = useMemo(
+        () => (Array.isArray(orders) ? orders : (orders?.data || [])),
+        [orders]
+    );
+    const [optimisticState, setOptimisticState] = useState({ source: orders, overrides: {} });
+    const optimisticOverrides = useMemo(
+        () => (optimisticState.source === orders ? optimisticState.overrides : {}),
+        [optimisticState, orders]
+    );
+
+    const applyOptimisticUpdate = React.useCallback((orderId, patch) => {
+        setOptimisticState((prev) => {
+            const base = prev.source === orders ? prev.overrides : {};
+            return {
+                source: orders,
+                overrides: {
+                    ...base,
+                    [orderId]: { ...(base[orderId] || {}), ...patch },
+                },
+            };
+        });
+    }, [orders]);
+
+    const clearOptimisticUpdate = React.useCallback((orderId) => {
+        setOptimisticState((prev) => {
+            if (prev.source !== orders || !prev.overrides[orderId]) return prev;
+            const next = { ...prev.overrides };
+            delete next[orderId];
+            return { source: orders, overrides: next };
+        });
+    }, [orders]);
+
+    const paginatedOrders = useMemo(
+        () => rawPaginatedOrders.map((order) => (
+            optimisticOverrides[order.id]
+                ? { ...order, ...optimisticOverrides[order.id] }
+                : order
+        )),
+        [rawPaginatedOrders, optimisticOverrides]
+    );
+
     const { openSidebar } = useSellerWorkspaceShell();
     const storedView = readStoredOrderManagerView();
     const { flash, sellerSidebar, filters: pageFilters = {} } = usePage().props;
@@ -109,9 +156,27 @@ export default function OrderManager({ auth, orders = [], tabCounts, filters: pr
     const toggleOrderSelection = (id) => setSelectedOrderIds(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
     const toggleSelectAll = () => setSelectedOrderIds(selectedOrderIds.length === paginatedOrders.length ? [] : paginatedOrders.map(o => o.id));
 
+    const optimisticTabDeltas = useMemo(() => {
+        const deltas = {};
+        Object.entries(optimisticOverrides).forEach(([id, patch]) => {
+            if (!patch?.status) return;
+            const original = rawPaginatedOrders.find((o) => String(o.id) === String(id));
+            if (!original || original.status === patch.status) return;
+            const oldTab = mapStatusToTab(original.status);
+            const newTab = mapStatusToTab(patch.status);
+            if (oldTab !== newTab) {
+                deltas[oldTab] = (deltas[oldTab] || 0) - 1;
+                deltas[newTab] = (deltas[newTab] || 0) + 1;
+            }
+        });
+        return deltas;
+    }, [optimisticOverrides, rawPaginatedOrders]);
+
     const getCount = (status) => {
         if (tabCounts) {
-            return tabCounts[status] ?? 0;
+            const base = tabCounts[status] ?? 0;
+            const delta = optimisticTabDeltas[status] ?? 0;
+            return Math.max(0, base + delta);
         }
         if (!paginatedOrders) return 0;
         if (status === "Cancelled") return paginatedOrders.filter(o => ["Cancelled", "Rejected"].includes(o.status)).length;
@@ -300,6 +365,8 @@ export default function OrderManager({ auth, orders = [], tabCounts, filters: pr
         selectedOrderIds,
         setSelectedOrderIds,
         addToast,
+        applyOptimisticUpdate,
+        clearOptimisticUpdate,
     });
 
     const openChat = (userId) => { if (canAccessMessages && userId) router.visit(route("chat.index", { user_id: userId })); };
@@ -358,7 +425,7 @@ export default function OrderManager({ auth, orders = [], tabCounts, filters: pr
                 </div>
 
                 {/* ORDER CARDS */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3.5">
+                <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3.5 transition-opacity duration-150 ${isSearching ? "opacity-65" : "opacity-100"}`}>
                     {displayedOrders.length > 0 ? (
                         displayedOrders.map((order, idx) => (
                             <OrderCard
@@ -412,9 +479,5 @@ export default function OrderManager({ auth, orders = [], tabCounts, filters: pr
         </>
     );
 }
-
-// Static unit test checks (Phase3AuditSourceTest.php)
-// "order.status === 'Delivered' && !order.replacement_in_progress"
-// "Waiting for Buyer Confirmation"
 
 OrderManager.layout = (page) => <SellerWorkspaceLayout active="orders">{page}</SellerWorkspaceLayout>;

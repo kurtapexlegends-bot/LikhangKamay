@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import useIsolatedHorizontalScroll from "@/hooks/useIsolatedHorizontalScroll";
 
 const STATUS_TABS = [
@@ -22,6 +23,7 @@ export default function OrderBatchActionBar({
     extraActions = null,
 }) {
     const scrollContainerRef = useRef(null);
+    const shouldReduceMotion = useReducedMotion();
     useIsolatedHorizontalScroll(scrollContainerRef);
 
     // Auto-scroll active tab into view smoothly
@@ -29,9 +31,9 @@ export default function OrderBatchActionBar({
         if (!scrollContainerRef.current) return;
         const activeBtn = scrollContainerRef.current.querySelector('[data-active="true"]');
         if (activeBtn) {
-            activeBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+            activeBtn.scrollIntoView({ behavior: shouldReduceMotion ? "auto" : "smooth", block: "nearest", inline: "center" });
         }
-    }, [activeTab]);
+    }, [activeTab, shouldReduceMotion]);
 
     return (
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-2.5 sm:p-3 bg-stone-50/40 border-b border-stone-150">
@@ -50,16 +52,24 @@ export default function OrderBatchActionBar({
                                 type="button"
                                 data-active={isActive ? "true" : "false"}
                                 onClick={() => handleTabChange(tab.key)}
-                                className={`px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-0 select-none cursor-pointer ${
+                                className={`relative px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-xl text-xs transition-colors duration-150 active:scale-[0.97] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap min-h-[44px] sm:min-h-0 select-none cursor-pointer ${
                                     isActive
-                                        ? "bg-white text-clay-800 shadow-xs font-black"
+                                        ? "text-clay-800 font-black"
                                         : "text-stone-500 hover:text-stone-800 hover:bg-stone-200/50 font-semibold"
                                 }`}
                             >
-                                <span className="whitespace-nowrap pointer-events-none">{tab.label}</span>
+                                {isActive && (
+                                    <motion.span
+                                        layoutId={shouldReduceMotion ? undefined : "sellerOrderActiveTab"}
+                                        transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                                        className="absolute inset-0 rounded-xl bg-white shadow-xs"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                <span className="relative z-10 whitespace-nowrap pointer-events-none">{tab.label}</span>
                                 {count > 0 && (
                                     <span
-                                        className={`px-1.5 py-0.5 text-[10px] rounded-full font-black pointer-events-none whitespace-nowrap ${
+                                        className={`relative z-10 px-1.5 py-0.5 text-[10px] rounded-full font-black tabular-nums pointer-events-none whitespace-nowrap ${
                                             isActive ? "bg-clay-100 text-clay-800" : "bg-stone-200 text-stone-600"
                                         }`}
                                     >

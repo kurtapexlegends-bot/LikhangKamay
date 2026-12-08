@@ -5,6 +5,7 @@ import axios from 'axios';
 import { getGlobalSearchCommands } from './GlobalSearch/globalSearchData';
 import GlobalSearchDesktopDropdown from './GlobalSearch/GlobalSearchDesktopDropdown';
 import GlobalSearchMobileOverlay from './GlobalSearch/GlobalSearchMobileOverlay';
+import CommandPaletteModal from './GlobalSearch/CommandPaletteModal';
 
 export default function GlobalSearch({ scope = null }) {
     const { auth, sellerSidebar } = usePage().props;
@@ -23,6 +24,7 @@ export default function GlobalSearch({ scope = null }) {
     const visibleModules = useMemo(() => sellerSidebar?.visibleModules || [], [sellerSidebar?.visibleModules]);
 
     const [isOpen, setIsOpen] = useState(false);
+    const [isPaletteOpen, setIsPaletteOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -33,15 +35,17 @@ export default function GlobalSearch({ scope = null }) {
     const dropdownRef = useRef(null);
     const abortControllerRef = useRef(null);
 
-    // Keyboard shortcut to open (Ctrl+K or Cmd+K)
+    // Keyboard shortcut to open instant Command Palette (Ctrl+K or Cmd+K)
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
-                setIsOpen(true);
+                setIsOpen(false);
+                setIsPaletteOpen((prev) => !prev);
             }
             if (e.key === 'Escape') {
                 setIsOpen(false);
+                setIsPaletteOpen(false);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
@@ -128,6 +132,7 @@ export default function GlobalSearch({ scope = null }) {
 
     const handleNavigate = (url) => {
         setIsOpen(false);
+        setIsPaletteOpen(false);
         setQuery('');
         if (url && url !== '#') {
             router.visit(url);
@@ -231,9 +236,17 @@ export default function GlobalSearch({ scope = null }) {
                             <X size={13} />
                         </button>
                     ) : (
-                        <kbd className="absolute right-9 top-1/2 -translate-y-1/2 hidden lg:inline-flex items-center gap-0.5 rounded bg-white px-1.5 py-0.5 font-mono text-[9px] font-bold text-stone-400 border border-stone-200 shadow-sm pointer-events-none">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIsOpen(false);
+                                setIsPaletteOpen(true);
+                            }}
+                            title="Open Command Palette (Ctrl+K)"
+                            className="absolute right-8 top-1/2 -translate-y-1/2 hidden lg:inline-flex items-center gap-0.5 rounded bg-white px-1.5 py-0.5 font-mono text-[9px] font-bold text-stone-400 border border-stone-200 shadow-sm hover:border-clay-300 hover:text-clay-700 transition-colors"
+                        >
                             <Command size={9} /> K
-                        </kbd>
+                        </button>
                     )}
 
                     <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
@@ -272,6 +285,19 @@ export default function GlobalSearch({ scope = null }) {
                 displayResults={displayResults}
                 handleNavigate={handleNavigate}
                 showAdminShortcuts={showAdminShortcuts}
+            />
+
+            {/* INSTANT KEYBOARD COMMAND PALETTE (Ctrl+K / Cmd+K) */}
+            <CommandPaletteModal
+                isOpen={isPaletteOpen}
+                onClose={() => setIsPaletteOpen(false)}
+                query={query}
+                setQuery={setQuery}
+                commands={commands}
+                results={results}
+                isLoading={isLoading}
+                effectiveScope={effectiveScope}
+                onNavigate={handleNavigate}
             />
         </div>
     );

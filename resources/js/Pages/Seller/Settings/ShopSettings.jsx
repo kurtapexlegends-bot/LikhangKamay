@@ -15,6 +15,7 @@ import WorkplaceLocationsManager from '@/Components/Seller/Settings/WorkplaceLoc
 import PickupScheduleSettings from '@/Components/Seller/Settings/PickupScheduleSettings';
 import FilterToolbarHeader from '@/Components/Seller/Shared/FilterToolbarHeader';
 import TaxProfileCard from '@/Components/Seller/Settings/Tabs/TaxProfileCard';
+import MorphingSubmitButton from '@/Components/MorphingSubmitButton';
 import { resolveImageUrl } from '@/lib/media';
 
 export default function ShopSettings({ auth, user, stats, locations = [], pickupSchedule }) {
@@ -49,7 +50,7 @@ export default function ShopSettings({ auth, user, stats, locations = [], pickup
     );
     const avatarInputRef = useRef(null);
 
-    const { data, setData, post, processing, errors, isDirty } = useForm({
+    const { data, setData, post, processing, recentlySuccessful, errors } = useForm({
         bio: user?.bio || '',
         banner_image: null,
         avatar: null,
@@ -441,26 +442,17 @@ export default function ShopSettings({ auth, user, stats, locations = [], pickup
                                 )}
                                 {!errors.banner_image && 'Changes stay local until you save.'}
                             </p>
-                            <button
-                                type="submit"
-                                disabled={processing || !canEditShopSettings}
-                                className="ml-auto flex items-center gap-2 rounded-xl bg-orange-600 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-orange-700 active:bg-orange-800 disabled:cursor-not-allowed disabled:opacity-70 min-h-[44px] sm:min-h-[40px]"
-                            >
-                                {processing ? (
-                                    <>
-                                        <svg className="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
-                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                                        </svg>
-                                        Saving...
-                                    </>
-                                ) : (
-                                    <>
-                                        <Save className="w-4 h-4" />
-                                        Save Changes
-                                    </>
-                                )}
-                            </button>
+                            <MorphingSubmitButton
+                                processing={processing}
+                                recentlySuccessful={recentlySuccessful}
+                                hasErrors={Object.keys(errors).length > 0}
+                                disabled={!canEditShopSettings}
+                                idleLabel="Save Changes"
+                                processingLabel="Saving..."
+                                savedLabel="Saved"
+                                icon={Save}
+                                className="ml-auto px-6"
+                            />
                         </div>
                     </div>
                 </form>

@@ -160,6 +160,14 @@ export default function OrderCard({
                     <OrderStatusBadge
                         status={order.status}
                     />
+                    {order._pending && (
+                        <span
+                            aria-live="polite"
+                            className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-500 animate-pulse"
+                        >
+                            Syncing
+                        </span>
+                    )}
                 </div>
             </div>
 

@@ -3,6 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { useToast } from '@/Components/ToastContext';
 import { compressImage } from '@/utils/imageCompressor';
 import ProductCard from '@/Pages/Consumer/Shop/Partials/ProductCard';
+import MorphingSubmitButton from '@/Components/MorphingSubmitButton';
 import {
     Camera, Star, Pencil, MapPin, Calendar, Crown, Sparkles, Heart,
     CheckCircle2, AlertCircle, MessageSquare, Package
@@ -25,7 +26,7 @@ export default function ShopStorefrontTab({ sellerOwner, stats, products = [], p
     const [bannerPreview, setBannerPreview] = useState(() => getImageUrl(sellerOwner?.banner_image_url, sellerOwner?.banner_image));
     const [avatarPreview, setAvatarPreview] = useState(() => getImageUrl(sellerOwner?.avatar_url, sellerOwner?.avatar));
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, recentlySuccessful, errors } = useForm({
         bio: sellerOwner.bio || '',
         banner_image: null,
         avatar: null,
@@ -323,14 +324,15 @@ export default function ShopStorefrontTab({ sellerOwner, stats, products = [], p
 
             {canEdit && (
                 <div className="flex justify-end pt-2">
-                    <button
-                        type="submit"
-                        disabled={processing}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-clay-600 text-white text-xs font-bold hover:bg-clay-700 transition disabled:opacity-50 min-h-[44px]"
-                    >
-                        <CheckCircle2 size={16} />
-                        <span className="hidden sm:inline">Save</span>
-                    </button>
+                    <MorphingSubmitButton
+                        processing={processing}
+                        recentlySuccessful={recentlySuccessful}
+                        hasErrors={Object.keys(errors).length > 0}
+                        idleLabel="Save Changes"
+                        processingLabel="Saving..."
+                        savedLabel="Saved"
+                        icon={CheckCircle2}
+                    />
                 </div>
             )}
         </form>

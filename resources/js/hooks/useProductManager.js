@@ -249,13 +249,88 @@ export default function useProductManager({
 
     const handleQuickRestock = (product, amount) => {
         if (!canEditProducts) return;
+        const delta = Number(amount) || 0;
+        if (delta <= 0) return;
+
+        const prevProducts = products;
+        setProducts((curr) =>
+            curr.map((item) =>
+                item.id === product.id
+                    ? { ...item, stock: (Number(item.stock) || 0) + delta, _stockPending: true }
+                    : item
+            )
+        );
+
         router.post(
             route("products.restock", product.id),
-            { amount },
+            { amount: delta },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    addToast(`Restocked ${amount} units for ${product.name}`, "success");
+                only: ["products", "metrics", "flash", "errors"],
+                onSuccess: (page) => {
+                    if (page?.props?.flash?.error) {
+                        setProducts(prevProducts);
+                    } else {
+                        addToast(`Restocked +${delta} units for ${product.name}`, "success");
+                    }
+                },
+                onError: (errs) => {
+                    setProducts(prevProducts);
+                    addToast(errs?.amount || errs?.message || "Could not restock product.", "error");
+                },
+            }
+        );
+    };
+
+    const handleQuickToggleStatus = (product) => {
+        if (!canEditProducts) return;
+        if (product.status !== "Active" && product.status !== "Draft") return;
+
+        const nextStatus = product.status === "Active" ? "Draft" : "Active";
+
+        if (nextStatus === "Active") {
+            if (product.activation_readiness && product.activation_readiness.canBeActive === false) {
+                const missing = product.activation_readiness.missing?.join(", ") || "required media";
+                addToast(`Cannot activate "${product.name}" yet: missing ${missing}.`, "warning");
+                return;
+            }
+            if (subscription?.limit && remainingActivationSlots <= 0) {
+                setLimitModalOpen(true);
+                return;
+            }
+        }
+
+        const prevProducts = products;
+        setProducts((curr) =>
+            curr.map((item) =>
+                item.id === product.id
+                    ? { ...item, status: nextStatus, _statusPending: true }
+                    : item
+            )
+        );
+
+        router.post(
+            route("products.bulk-status"),
+            { ids: [product.id], status: nextStatus },
+            {
+                preserveScroll: true,
+                only: ["products", "metrics", "subscription", "flash", "errors"],
+                onSuccess: (page) => {
+                    if (page?.props?.flash?.error) {
+                        setProducts(prevProducts);
+                    } else {
+                        addToast(
+                            nextStatus === "Active"
+                                ? `"${product.name}" is now live in the marketplace.`
+                                : `"${product.name}" moved to Draft.`,
+                            "success",
+                            2600
+                        );
+                    }
+                },
+                onError: (errs) => {
+                    setProducts(prevProducts);
+                    addToast(errs?.status || errs?.message || "Could not update product visibility.", "error");
                 },
             }
         );
@@ -345,6 +420,7 @@ export default function useProductManager({
         runBulkStatusUpdate,
         handleDeduct,
         handleQuickRestock,
+        handleQuickToggleStatus,
         handleTabChange,
         handleSearch,
         requestSort,
