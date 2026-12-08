@@ -70,6 +70,9 @@ class ArtisanApprovalMailTest extends TestCase
         ]);
 
         $response->assertRedirect();
+        $artisan->refresh();
+        $this->assertSame('rejected', $artisan->artisan_status);
+        $this->assertSame('Documents did not meet the verification requirements.', $artisan->artisan_rejection_reason);
         Mail::assertSent(ArtisanRejected::class, function (ArtisanRejected $mail) use ($artisan) {
             return $mail->hasTo($artisan->email) && $mail->artisan->is($artisan);
         });

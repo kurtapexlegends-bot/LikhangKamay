@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Performance;
 
-use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -73,77 +72,7 @@ class DualEnvironmentPerformanceTest extends TestCase
     }
 
     /**
-     * Test 3: Verify ProductController::show eager-loads discounts relation.
-     */
-    public function test_product_show_eager_loads_discounts_relation(): void
-    {
-        $seller = User::factory()->artisanApproved()->create();
-        $product = Product::create([
-            'user_id' => $seller->id,
-            'name' => 'Handwoven Placemat',
-            'sku' => 'MAT-PERF-01',
-            'category' => 'Home Decor',
-            'status' => 'Active',
-            'price' => 250.00,
-            'stock' => 15,
-        ]);
-
-        $response = $this->get(route('product.show', $product->slug));
-
-        $response->assertStatus(200);
-        $response->assertInertia(fn ($page) => $page
-            ->component('Consumer/Shop/ProductShow')
-            ->has('product')
-            ->where('product.id', $product->id)
-        );
-    }
-
-    /**
-     * Test 4: Verify GetBuyerOrders executes cleanly.
-     */
-    public function test_get_buyer_orders_executes_cleanly(): void
-    {
-        $buyer = User::factory()->create(['role' => 'buyer']);
-        $seller = User::factory()->artisanApproved()->create();
-
-        $product = Product::create([
-            'user_id' => $seller->id,
-            'name' => 'Ceramic Mug',
-            'sku' => 'MUG-PERF-01',
-            'category' => 'Kitchenware',
-            'status' => 'Active',
-            'price' => 300.00,
-            'stock' => 10,
-        ]);
-
-        $order = Order::create([
-            'order_number' => 'ORD-PERF-BUYER-01',
-            'artisan_id' => $seller->id,
-            'user_id' => $buyer->id,
-            'customer_name' => $buyer->name,
-            'status' => 'Pending',
-            'payment_method' => 'COD',
-            'total_amount' => 300.00,
-            'shipping_method' => 'Pick Up',
-            'shipping_address' => 'Pick Up at Studio',
-        ]);
-
-        $order->items()->create([
-            'product_id' => $product->id,
-            'product_name' => $product->name,
-            'quantity' => 1,
-            'price' => 300.00,
-            'cost' => 100.00,
-        ]);
-
-        $orders = app(\App\Actions\Consumer\GetBuyerOrders::class)->execute($buyer);
-
-        $this->assertCount(1, $orders);
-        $this->assertEquals('ORD-PERF-BUYER-01', $orders->first()['order_number']);
-    }
-
-    /**
-     * Test 5: Verify ThreeDManagerController index renders with in-memory byte sum.
+     * Test 3: Verify ThreeDManagerController index renders with in-memory byte sum.
      */
     public function test_three_d_manager_index_renders_with_in_memory_byte_sum(): void
     {

@@ -66,14 +66,17 @@ class ServerlessTimeoutHardeningTest extends TestCase
 
         $geocodingService = app(AddressGeocodingService::class);
 
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Unable to locate');
-
-        // Address with many sub-parts that would otherwise produce 5+ candidate queries
-        $geocodingService->geocode('Unit 4B, Building 2, Complex Avenue, Block 99, Nowhere Street, Nonexistent Place');
+        try {
+            // Address with many sub-parts that would otherwise produce 5+ candidate queries
+            $geocodingService->geocode('Unit 4B, Building 2, Complex Avenue, Block 99, Nowhere Street, Nonexistent Place');
+            $this->fail('Expected RuntimeException when Nominatim cannot locate the address.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Unable to locate', $e->getMessage());
+        }
 
         // Verify candidate attempts to Nominatim respect the capped ceiling
         $this->assertLessThanOrEqual(3, $requestCount);
+        $this->assertGreaterThan(0, $requestCount);
     }
 
     public function test_paymongo_service_declares_guarded_timeouts_on_checkout_and_session_calls(): void

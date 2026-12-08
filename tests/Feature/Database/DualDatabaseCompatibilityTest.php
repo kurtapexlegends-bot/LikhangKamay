@@ -22,10 +22,39 @@ class DualDatabaseCompatibilityTest extends TestCase
 {
     protected DualDatabaseVerificationService $verifier;
 
+    /** @var array<string, mixed>|null */
+    protected static ?array $cachedCodebaseAudit = null;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->verifier = app(DualDatabaseVerificationService::class);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function codebaseAudit(): array
+    {
+        return self::$cachedCodebaseAudit ??= $this->verifier->auditCodebaseCompatibility();
+    }
+
+    protected function makeOfflineVerifier(): DualDatabaseVerificationService
+    {
+        return new class extends DualDatabaseVerificationService
+        {
+            public function verifyConnection(string $connection): array
+            {
+                return [
+                    'connection' => $connection,
+                    'reachable' => false,
+                    'driver' => config("database.connections.{$connection}.driver", $connection),
+                    'database' => config("database.connections.{$connection}.database", 'offline_test'),
+                    'version' => null,
+                    'error' => 'Simulated offline engine for deterministic grammar verification.',
+                ];
+            }
+        };
     }
 
     /**
@@ -34,7 +63,7 @@ class DualDatabaseCompatibilityTest extends TestCase
      */
     public function test_codebase_has_no_banned_data_wiping_commands(): void
     {
-        $audit = $this->verifier->auditCodebaseCompatibility();
+        $audit = $this->codebaseAudit();
 
         $bannedViolations = array_filter(
             $audit['violations'],
@@ -52,7 +81,7 @@ class DualDatabaseCompatibilityTest extends TestCase
      */
     public function test_all_schema_checks_have_rescue_fallback_guards(): void
     {
-        $audit = $this->verifier->auditCodebaseCompatibility();
+        $audit = $this->codebaseAudit();
 
         $unguarded = array_filter(
             $audit['violations'],
@@ -70,7 +99,7 @@ class DualDatabaseCompatibilityTest extends TestCase
      */
     public function test_no_boolean_columns_compared_with_integer_literals(): void
     {
-        $audit = $this->verifier->auditCodebaseCompatibility();
+        $audit = $this->codebaseAudit();
 
         $booleanViolations = array_filter(
             $audit['violations'],
@@ -258,6 +287,13 @@ class DualDatabaseCompatibilityTest extends TestCase
      */
     public function test_db_verify_dual_command_executes_successfully(): void
     {
+        // Confirm real connection probing succeeds on active in-memory SQLite.
+        $sqliteStatus = $this->verifier->verifyConnection('sqlite');
+        $this->assertTrue($sqliteStatus['reachable']);
+
+        // Bind deterministic offline verifier so tests never stall waiting on external MySQL/PostgreSQL TCP ports.
+        $this->app->instance(DualDatabaseVerificationService::class, $this->makeOfflineVerifier());
+
         $buffer = new \Symfony\Component\Console\Output\BufferedOutput();
         $exitCode = Artisan::call('db:verify-dual', [], $buffer);
         $output = $buffer->fetch();
@@ -306,7 +342,7 @@ class DualDatabaseCompatibilityTest extends TestCase
      */
     public function test_offline_date_expressions_compile_cleanly(): void
     {
-        $result = $this->verifier->verifyDateExpressions('pgsql');
+        $result = $this->makeOfflineVerifier()->verifyDateExpressions('pgsql');
         $this->assertTrue($result['passed']);
         foreach ($result['checks'] as $checkName => $check) {
             $this->assertEquals('passed', $check['status']);

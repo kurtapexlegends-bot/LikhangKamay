@@ -63,10 +63,18 @@ class ArtisanApprovalQueueTest extends TestCase
         $admin = $this->admin();
         $artisan = $this->pendingArtisanWithAllDocuments();
 
+        $viewed = [];
         foreach (['business_permit', 'dti_registration', 'valid_id', 'tin_id'] as $document) {
+            $viewed[] = $document;
+            $expected = $viewed;
+            sort($expected);
+
             $this->actingAs($admin)
                 ->postJson(route('admin.artisan.documents.viewed', $artisan->id), ['document' => $document])
-                ->assertOk();
+                ->assertOk()
+                ->assertJson([
+                    'viewed_document_keys' => $expected,
+                ]);
         }
 
         $this->assertDatabaseCount('artisan_document_reviews', 4);
@@ -78,7 +86,10 @@ class ArtisanApprovalQueueTest extends TestCase
             ->post(route('admin.artisan.approve', $artisan->id))
             ->assertRedirect();
 
-        $this->assertSame('approved', $artisan->fresh()->artisan_status);
+        $artisan->refresh();
+        $this->assertSame('approved', $artisan->artisan_status);
+        $this->assertNotNull($artisan->approved_at);
+        $this->assertSame($admin->id, $artisan->approved_by);
     }
 
     public function test_document_previews_accumulate_when_the_review_table_is_missing(): void

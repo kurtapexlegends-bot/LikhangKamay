@@ -65,12 +65,20 @@ class ServerlessQueueAndFilesystemParityTest extends TestCase
      */
     public function test_ping_endpoint_returns_pong_with_or_without_pending_jobs(): void
     {
-        // 1. Without jobs
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('queue:work', [
+                '--stop-when-empty' => true,
+                '--max-time' => 5,
+            ])
+            ->andReturn(0);
+
+        // 1. Without jobs (must not trigger queue:work)
         $response = $this->get('/ping');
         $response->assertOk();
         $this->assertEquals('pong', $response->getContent());
 
-        // 2. With jobs in queue
+        // 2. With jobs in queue (triggers bounded queue:work drain)
         DB::table('jobs')->insert([
             'queue' => 'default',
             'payload' => json_encode(['displayName' => 'DummyTestJob', 'job' => 'Illuminate\\Queue\\CallQueuedHandler@call', 'data' => ['commandName' => 'DummyTestJob', 'command' => 'O:8:"stdClass":0:{}']]),

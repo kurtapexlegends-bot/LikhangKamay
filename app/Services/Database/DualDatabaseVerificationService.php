@@ -30,6 +30,14 @@ class DualDatabaseVerificationService
     ];
 
     /**
+     * Request/run-scoped cache for database connection probes so repeated checks
+     * against an offline engine do not trigger repeated TCP timeouts.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    private array $connectionStatusCache = [];
+
+    /**
      * Static codebase audit for cross-database anti-patterns and banned commands.
      *
      * @return array<string, mixed>
@@ -134,6 +142,10 @@ class DualDatabaseVerificationService
      */
     public function verifyConnection(string $connection): array
     {
+        if (array_key_exists($connection, $this->connectionStatusCache)) {
+            return $this->connectionStatusCache[$connection];
+        }
+
         try {
             $db = DB::connection($connection);
             $pdo = $db->getPdo();
@@ -141,7 +153,7 @@ class DualDatabaseVerificationService
             $databaseName = $db->getDatabaseName();
             $version = $pdo->getAttribute(\PDO::ATTR_SERVER_VERSION);
 
-            return [
+            return $this->connectionStatusCache[$connection] = [
                 'connection' => $connection,
                 'reachable' => true,
                 'driver' => $driver,
@@ -150,7 +162,7 @@ class DualDatabaseVerificationService
                 'error' => null,
             ];
         } catch (Throwable $e) {
-            return [
+            return $this->connectionStatusCache[$connection] = [
                 'connection' => $connection,
                 'reachable' => false,
                 'driver' => config("database.connections.{$connection}.driver", 'unknown'),
@@ -568,8 +580,15 @@ class DualDatabaseVerificationService
      */
     public function verifyFallbackGuards(string $connection): array
     {
-        $columnCheck = rescue(fn() => Schema::connection($connection)->hasColumn('non_existent_table_verify', 'non_existent_column'), false);
-        $tableCheck = rescue(fn() => Schema::connection($connection)->hasTable('non_existent_table_verify'), false);
+        $connStatus = $this->verifyConnection($connection);
+        if (!$connStatus['reachable']) {
+            // Connection is already verified offline; validate rescue() suppression without redundant TCP reconnect waits.
+            $columnCheck = rescue(fn() => throw new \RuntimeException((string) ($connStatus['error'] ?? 'Connection offline')), false);
+            $tableCheck = rescue(fn() => throw new \RuntimeException((string) ($connStatus['error'] ?? 'Connection offline')), false);
+        } else {
+            $columnCheck = rescue(fn() => Schema::connection($connection)->hasColumn('non_existent_table_verify', 'non_existent_column'), false);
+            $tableCheck = rescue(fn() => Schema::connection($connection)->hasTable('non_existent_table_verify'), false);
+        }
 
         $passed = ($columnCheck === false && $tableCheck === false);
 

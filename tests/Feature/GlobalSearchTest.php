@@ -153,6 +153,7 @@ class GlobalSearchTest extends TestCase
             'premium_tier' => 'super_premium',
         ]);
         $otherArtisan = User::factory()->artisanApproved()->create(['name' => 'Other Seller', 'shop_name' => 'Other Ceramics']);
+        User::factory()->superAdmin()->create(['name' => 'Charlie Super Admin']);
 
         // Charlie's entities
         $product = Product::factory()->create([
@@ -222,6 +223,9 @@ class GlobalSearchTest extends TestCase
             ])
             ->assertJsonMissing([
                 'title' => 'Discount: Charlie Other Sale',
+            ])
+            ->assertJsonMissing([
+                'title' => 'Charlie Super Admin',
             ]);
     }
 
