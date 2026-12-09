@@ -75,6 +75,14 @@ assert.match(gltfModelContent, /GLTFModel\.preload/, 'GLTFModel must expose prel
 const viewerContent = fs.readFileSync(path.join(rootDir, 'resources', 'js', 'Components', 'ThreeD', 'ProductViewer3D.jsx'), 'utf8');
 assert.match(viewerContent, /export const preloadProduct3D/, 'ProductViewer3D must export preloadProduct3D helper');
 assert.match(viewerContent, /GLTFModel\.preload/, 'preloadProduct3D must delegate to GLTFModel.preload');
-console.log('  ✓ GLTFModel and ProductViewer3D integration contracts verified');
+assert.match(viewerContent, /environment=\{null\}/, 'ProductViewer3D Stage must disable external HDRI fetch (environment={null})');
+assert.match(viewerContent, /StudioEnvironment/, 'ProductViewer3D must use procedural StudioEnvironment');
+assert.match(viewerContent, /GLTFModel\.clear/, 'ProductViewer3D Retry must clear cached GLTF rejection');
+
+const canvasViewerContent = fs.readFileSync(path.join(rootDir, 'resources', 'js', 'Components', 'Seller', 'Catalog', 'ThreeDCanvasViewer.jsx'), 'utf8');
+assert.match(canvasViewerContent, /environment=\{null\}/, 'ThreeDCanvasViewer Stage must disable external HDRI fetch (environment={null})');
+assert.match(canvasViewerContent, /StudioEnvironment/, 'ThreeDCanvasViewer must use procedural StudioEnvironment');
+assert.match(canvasViewerContent, /GLTFModel\.clear/, 'ThreeDCanvasViewer Retry must clear cached GLTF rejection');
+console.log('  ✓ GLTFModel, ProductViewer3D, and ThreeDCanvasViewer integration contracts verified');
 
 console.log('\n[PASS] ALL BATCH 5 3D COMPRESSION TESTS PASSED DETERMINISTICALLY!\n');

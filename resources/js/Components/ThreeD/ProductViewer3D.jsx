@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, Stage, Html, useProgress } from '@react-three/drei';
 import GLTFModel from './GLTFModel';
+import StudioEnvironment from './StudioEnvironment';
 import { Loader2, Box, RotateCcw, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
 import { ThreeDModelBoundary, ThreeDModelUnavailable } from './ThreeDModelBoundary';
 import CraftDimensionOverlay from './CraftDimensionOverlay';
@@ -115,7 +116,25 @@ export default function ProductViewer3D({
     const [benchmarkType, setBenchmarkType] = useState(() => getRecommendedBenchmarkId(dimensions?.height));
     const [unit, setUnit] = useState('cm');
     const [canvasKey, setCanvasKey] = useState(0);
+    const [retryNonce, setRetryNonce] = useState(0);
     const controlsRef = useRef(null);
+
+    const effectiveModelUrl = useMemo(() => {
+        if (!modelUrl) return null;
+        if (retryNonce === 0 || modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')) {
+            return modelUrl;
+        }
+        const sep = modelUrl.includes('?') ? '&' : '?';
+        return `${modelUrl}${sep}_r=${retryNonce}`;
+    }, [modelUrl, retryNonce]);
+
+    const handleRetry3D = useCallback((boundaryRetry) => {
+        GLTFModel.clear(effectiveModelUrl);
+        GLTFModel.clear(modelUrl);
+        setRetryNonce((prev) => prev + 1);
+        setCanvasKey((prev) => prev + 1);
+        boundaryRetry?.();
+    }, [effectiveModelUrl, modelUrl]);
 
     const handleCanvasCreated = useCallback(({ gl }) => {
         const handleContextLost = (event) => {
@@ -252,14 +271,14 @@ export default function ProductViewer3D({
             )}
 
             <ThreeDModelBoundary
-                resetKey={modelUrl}
+                resetKey={effectiveModelUrl || modelUrl}
                 fallback={({ onRetry }) => (
                     <div className="h-full bg-gradient-to-b from-gray-50 to-white">
                         <ThreeDModelUnavailable
                             compact={compact}
                             title={`${productName} 3D view is unavailable`}
                             description="The saved 3D asset is incomplete or temporarily inaccessible."
-                            onRetry={onRetry}
+                            onRetry={() => handleRetry3D(onRetry)}
                             className="h-full"
                         />
                     </div>
@@ -274,6 +293,7 @@ export default function ProductViewer3D({
                     gl={{ preserveDrawingBuffer: true, antialias: true }}
                     className="cursor-grab active:cursor-grabbing"
                 >
+                    <StudioEnvironment />
                     <CameraController
                         targetPos={framing.targetPos}
                         targetLookAt={framing.targetLookAt}
@@ -281,9 +301,9 @@ export default function ProductViewer3D({
                         controlsRef={controlsRef}
                     />
                     <Suspense fallback={<Loader />}>
-                        <Stage preset="rembrandt" intensity={0.5} adjustCamera={false}>
-                            {modelUrl ? (
-                                <GLTFModel url={modelUrl} />
+                        <Stage preset="rembrandt" intensity={0.65} environment={null} adjustCamera={false}>
+                            {effectiveModelUrl ? (
+                                <GLTFModel url={effectiveModelUrl} />
                             ) : (
                                 <PlaceholderModel />
                             )}

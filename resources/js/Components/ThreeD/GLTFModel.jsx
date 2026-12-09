@@ -238,6 +238,15 @@ GLTFModel.preload = (url, dracoPath = DRACO_DEFAULT_DECODER_PATH) => {
     });
 };
 
+GLTFModel.clear = (url) => {
+    if (!url || typeof useGLTF.clear !== 'function') return;
+    try {
+        useGLTF.clear(url);
+    } catch {
+        // Ignore in non-browser runtimes
+    }
+};
+
 export function GLTFModelWithFallback({ url, fallback, ...props }) {
     return (
         <Suspense fallback={fallback || <LoadingPlaceholder />}>

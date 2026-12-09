@@ -1,7 +1,8 @@
-import React, { Suspense, useState, useCallback } from 'react';
+import React, { Suspense, useState, useCallback, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Stage, Html, useProgress } from '@react-three/drei';
 import GLTFModel from '@/Components/ThreeD/GLTFModel';
+import StudioEnvironment from '@/Components/ThreeD/StudioEnvironment';
 import { ThreeDModelBoundary, ThreeDModelUnavailable } from '@/Components/ThreeD/ThreeDModelBoundary';
 
 function Loader() {
@@ -36,6 +37,24 @@ export default function ThreeDCanvasViewer({
     suspenseFallback = <Loader />
 }) {
     const [canvasKey, setCanvasKey] = useState(0);
+    const [retryNonce, setRetryNonce] = useState(0);
+
+    const effectiveModelUrl = useMemo(() => {
+        if (!modelUrl) return null;
+        if (retryNonce === 0 || modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')) {
+            return modelUrl;
+        }
+        const sep = modelUrl.includes('?') ? '&' : '?';
+        return `${modelUrl}${sep}_r=${retryNonce}`;
+    }, [modelUrl, retryNonce]);
+
+    const handleRetry3D = useCallback((boundaryRetry) => {
+        GLTFModel.clear(effectiveModelUrl);
+        GLTFModel.clear(modelUrl);
+        setRetryNonce((prev) => prev + 1);
+        setCanvasKey((prev) => prev + 1);
+        boundaryRetry?.();
+    }, [effectiveModelUrl, modelUrl]);
 
     const handleCanvasCreated = useCallback(({ gl }) => {
         const handleContextLost = (event) => {
@@ -46,19 +65,28 @@ export default function ThreeDCanvasViewer({
         gl.domElement.addEventListener('webglcontextlost', handleContextLost, false);
     }, []);
 
-    const defaultFallback = ({ onRetry }) => (
-        <ThreeDModelUnavailable
-            title="Saved 3D asset unavailable"
-            description="This model is missing files or could not be loaded from storage."
-            onRetry={onRetry}
-            className="h-full"
-        />
-    );
+    const renderFallback = ({ onRetry, resetKey: rk }) => {
+        const wrappedRetry = () => handleRetry3D(onRetry);
+        if (typeof fallback === 'function') {
+            return fallback({ onRetry: wrappedRetry, resetKey: rk });
+        }
+        if (fallback) {
+            return fallback;
+        }
+        return (
+            <ThreeDModelUnavailable
+                title="Saved 3D asset unavailable"
+                description="This model is missing files or could not be loaded from storage."
+                onRetry={wrappedRetry}
+                className="h-full"
+            />
+        );
+    };
 
     return (
         <ThreeDModelBoundary
-            resetKey={resetKey || modelUrl || 'empty'}
-            fallback={fallback || defaultFallback}
+            resetKey={resetKey || effectiveModelUrl || modelUrl || 'empty'}
+            fallback={renderFallback}
         >
             <Canvas 
                 key={canvasKey}
@@ -68,10 +96,11 @@ export default function ThreeDCanvasViewer({
                 camera={{ position: [0, 0, 4], fov: 50 }}
                 gl={{ preserveDrawingBuffer: true, antialias: true }}
             >
+                <StudioEnvironment />
                 <Suspense fallback={suspenseFallback}>
-                    <Stage preset="rembrandt" intensity={0.5} adjustCamera={1.1}>
-                        {modelUrl ? (
-                            <GLTFModel url={modelUrl} scale={scale} />
+                    <Stage preset="rembrandt" intensity={0.65} environment={null} adjustCamera={1.1}>
+                        {effectiveModelUrl ? (
+                            <GLTFModel url={effectiveModelUrl} scale={scale} />
                         ) : showDemoFallback ? (
                             <DemoPottery scale={0.65} />
                         ) : null}
