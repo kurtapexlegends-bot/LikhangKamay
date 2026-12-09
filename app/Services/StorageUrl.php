@@ -19,9 +19,9 @@ class StorageUrl
             return $default;
         }
 
-        // Return external/blob/data URLs immediately
+        // Return external/blob/data URLs immediately (rewriting Supabase public media through same-origin proxy when configured)
         if (filter_var($path, FILTER_VALIDATE_URL) || str_starts_with($path, 'data:') || str_starts_with($path, 'blob:')) {
-            return $path;
+            return self::rewriteSupabasePublicUrl($path);
         }
 
         // Static public assets (e.g., /images/placeholder.svg, /models/demo/...)
@@ -43,10 +43,37 @@ class StorageUrl
         try {
             /** @var \Illuminate\Filesystem\FilesystemAdapter $adapter */
             $adapter = Storage::disk($disk);
-            return $adapter->url($cleanPath);
+            return self::rewriteSupabasePublicUrl((string) $adapter->url($cleanPath));
         } catch (\Throwable $e) {
             return asset('storage/' . ltrim($cleanPath, '/'));
         }
+    }
+
+    /**
+     * Rewrite direct Supabase public bucket URLs through the configured same-origin media proxy
+     * (e.g. /media/* via Vercel Edge) so ISP blocks on *.supabase.co never break storefront media.
+     */
+    public static function rewriteSupabasePublicUrl(string $url): string
+    {
+        $proxyPath = trim((string) config('filesystems.media_proxy_path', ''));
+        if ($proxyPath === '') {
+            return $url;
+        }
+
+        if (!preg_match('#^https?://[a-z0-9-]+\.supabase\.co/storage/v1/object/public/([^/]+)/(.+)$#i', $url, $matches)) {
+            return $url;
+        }
+
+        $configuredBucket = trim((string) config('filesystems.disks.s3.bucket', ''));
+        if ($configuredBucket !== '' && strcasecmp($matches[1], $configuredBucket) !== 0) {
+            return $url;
+        }
+
+        $appUrl = rtrim((string) config('app.url', ''), '/');
+        $normalizedProxyPath = '/' . trim($proxyPath, '/');
+        $proxyBase = $appUrl !== '' ? $appUrl . $normalizedProxyPath : $normalizedProxyPath;
+
+        return $proxyBase . '/' . ltrim($matches[2], '/');
     }
 
     /**

@@ -83,6 +83,22 @@ const canvasViewerContent = fs.readFileSync(path.join(rootDir, 'resources', 'js'
 assert.match(canvasViewerContent, /environment=\{null\}/, 'ThreeDCanvasViewer Stage must disable external HDRI fetch (environment={null})');
 assert.match(canvasViewerContent, /StudioEnvironment/, 'ThreeDCanvasViewer must use procedural StudioEnvironment');
 assert.match(canvasViewerContent, /GLTFModel\.clear/, 'ThreeDCanvasViewer Retry must clear cached GLTF rejection');
+assert.match(viewerContent, /resolveMediaUrl/, 'ProductViewer3D must normalize modelUrl through resolveMediaUrl');
+assert.match(canvasViewerContent, /resolveMediaUrl/, 'ThreeDCanvasViewer must normalize modelUrl through resolveMediaUrl');
 console.log('  ✓ GLTFModel, ProductViewer3D, and ThreeDCanvasViewer integration contracts verified');
+
+// 6. Verify same-origin media proxy rewriting for Supabase public URLs
+const mediaModule = await import('../../resources/js/lib/media.js');
+const rawSupabaseGlb = 'https://gejtworzfvhmezqdvqmt.supabase.co/storage/v1/object/public/likhangkamay-media/products/models/vase.glb';
+const rawSupabaseImg = 'https://gejtworzfvhmezqdvqmt.supabase.co/storage/v1/object/public/likhangkamay-media/products/covers/vase.jpg';
+const externalAvatar = 'https://lh3.googleusercontent.com/a/example';
+
+assert.equal(mediaModule.rewriteProxiedStorageUrl(rawSupabaseGlb, true), '/media/products/models/vase.glb');
+assert.equal(mediaModule.rewriteProxiedStorageUrl(rawSupabaseImg, true), '/media/products/covers/vase.jpg');
+assert.equal(mediaModule.rewriteProxiedStorageUrl(rawSupabaseGlb, false), rawSupabaseGlb);
+assert.equal(mediaModule.rewriteProxiedStorageUrl(externalAvatar, true), externalAvatar);
+assert.equal(mediaModule.resolveMediaUrl('media/products/models/vase.glb'), '/media/products/models/vase.glb');
+assert.equal(mediaModule.resolveImageUrl('/media/products/covers/vase.jpg'), '/media/products/covers/vase.jpg');
+console.log('  ✓ Same-origin media proxy URL normalization verified for images and 3D models');
 
 console.log('\n[PASS] ALL BATCH 5 3D COMPRESSION TESTS PASSED DETERMINISTICALLY!\n');

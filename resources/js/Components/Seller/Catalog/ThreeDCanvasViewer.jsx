@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Stage, Html, useProgress } from '@react-three/drei';
 import GLTFModel from '@/Components/ThreeD/GLTFModel';
 import StudioEnvironment from '@/Components/ThreeD/StudioEnvironment';
+import { resolveMediaUrl } from '@/lib/media';
 import { ThreeDModelBoundary, ThreeDModelUnavailable } from '@/Components/ThreeD/ThreeDModelBoundary';
 
 function Loader() {
@@ -39,22 +40,24 @@ export default function ThreeDCanvasViewer({
     const [canvasKey, setCanvasKey] = useState(0);
     const [retryNonce, setRetryNonce] = useState(0);
 
+    const normalizedModelUrl = useMemo(() => resolveMediaUrl(modelUrl), [modelUrl]);
+
     const effectiveModelUrl = useMemo(() => {
-        if (!modelUrl) return null;
-        if (retryNonce === 0 || modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')) {
-            return modelUrl;
+        if (!normalizedModelUrl) return null;
+        if (retryNonce === 0 || normalizedModelUrl.startsWith('blob:') || normalizedModelUrl.startsWith('data:')) {
+            return normalizedModelUrl;
         }
-        const sep = modelUrl.includes('?') ? '&' : '?';
-        return `${modelUrl}${sep}_r=${retryNonce}`;
-    }, [modelUrl, retryNonce]);
+        const sep = normalizedModelUrl.includes('?') ? '&' : '?';
+        return `${normalizedModelUrl}${sep}_r=${retryNonce}`;
+    }, [normalizedModelUrl, retryNonce]);
 
     const handleRetry3D = useCallback((boundaryRetry) => {
         GLTFModel.clear(effectiveModelUrl);
-        GLTFModel.clear(modelUrl);
+        GLTFModel.clear(normalizedModelUrl);
         setRetryNonce((prev) => prev + 1);
         setCanvasKey((prev) => prev + 1);
         boundaryRetry?.();
-    }, [effectiveModelUrl, modelUrl]);
+    }, [effectiveModelUrl, normalizedModelUrl]);
 
     const handleCanvasCreated = useCallback(({ gl }) => {
         const handleContextLost = (event) => {

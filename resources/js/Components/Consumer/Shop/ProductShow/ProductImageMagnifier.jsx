@@ -5,7 +5,9 @@ export default function ProductImageMagnifier({ src, alt, id, onOpenLightbox }) 
     const [position, setPosition] = useState({ x: 50, y: 50 });
     const [isMagnifying, setIsMagnifying] = useState(false);
     const [zoomLevel, setZoomLevel] = useState(2.5);
+    const [failedSrc, setFailedSrc] = useState(null);
     const containerRef = useRef(null);
+    const displaySrc = failedSrc === src ? '/images/placeholder.svg' : (src || '/images/placeholder.svg');
 
     const handleMouseMove = (e) => {
         if (!isMagnifying) return;
@@ -49,12 +51,14 @@ export default function ProductImageMagnifier({ src, alt, id, onOpenLightbox }) 
         >
             <img
                 id={id}
-                src={src}
+                src={displaySrc}
                 alt={alt}
-                loading="lazy"
-                onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = '/images/placeholder.svg';
+                loading="eager"
+                decoding="async"
+                onError={() => {
+                    if (src && failedSrc !== src) {
+                        setFailedSrc(src);
+                    }
                 }}
                 className="w-full h-full object-cover transition-transform duration-200 ease-out"
                 style={{

@@ -1,5 +1,16 @@
 <?php
 
+$mediaProxyPath = env('MEDIA_PROXY_PATH');
+$mediaProxyUrl = $mediaProxyPath
+    ? (rtrim((string) env('APP_URL', ''), '/') !== ''
+        ? rtrim((string) env('APP_URL', ''), '/') . '/' . trim((string) $mediaProxyPath, '/')
+        : '/' . trim((string) $mediaProxyPath, '/'))
+    : null;
+
+$supabasePublicUrl = env('AWS_ENDPOINT') && str_contains((string) env('AWS_ENDPOINT'), 'supabase.co')
+    ? str_replace('/s3', '/object/public/' . env('AWS_BUCKET'), (string) env('AWS_ENDPOINT'))
+    : null;
+
 return [
 
     /*
@@ -14,6 +25,8 @@ return [
     */
 
     'default' => env('FILESYSTEM_DISK', 'local'),
+
+    'media_proxy_path' => $mediaProxyPath,
 
     /*
     |--------------------------------------------------------------------------
@@ -76,11 +89,7 @@ return [
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION'),
             'bucket' => env('AWS_BUCKET'),
-            'url' => env('AWS_URL') ?: (
-                env('AWS_ENDPOINT') && str_contains(env('AWS_ENDPOINT'), 'supabase.co')
-                    ? str_replace('/s3', '/object/public/' . env('AWS_BUCKET'), env('AWS_ENDPOINT'))
-                    : null
-            ),
+            'url' => $mediaProxyUrl ?: (env('AWS_URL') ?: $supabasePublicUrl),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'visibility' => 'public',
@@ -101,11 +110,7 @@ return [
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION'),
             'bucket' => env('AWS_BUCKET'),
-            'url' => env('AWS_URL') ?: (
-                env('AWS_ENDPOINT') && str_contains(env('AWS_ENDPOINT'), 'supabase.co')
-                    ? str_replace('/s3', '/object/public/' . env('AWS_BUCKET'), env('AWS_ENDPOINT'))
-                    : null
-            ),
+            'url' => $mediaProxyUrl ?: (env('AWS_URL') ?: $supabasePublicUrl),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'visibility' => 'public',

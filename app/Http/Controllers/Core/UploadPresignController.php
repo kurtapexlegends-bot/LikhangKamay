@@ -190,7 +190,7 @@ class UploadPresignController extends Controller
         return response()->json([
             'success' => true,
             'key' => $key,
-            'url' => $isPrivateDocument ? null : Storage::disk('public')->url($key),
+            'url' => $isPrivateDocument ? null : StorageUrl::url($key),
         ]);
     }
 }

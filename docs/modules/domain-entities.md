@@ -147,7 +147,7 @@ All order operations are processed through dedicated single-responsibility Actio
 *   [ProfileUpdateRequest.php](file:///c:/laragon/www/LikhangKamay/app/Http/Requests/ProfileUpdateRequest.php): Validates user setting profile updates.
 *   [LoginRequest.php](file:///c:/laragon/www/LikhangKamay/app/Http/Requests/Auth/LoginRequest.php): Validates credentials format.
 *   [BuyerSignalService.php](file:///c:/laragon/www/LikhangKamay/app/Services/BuyerSignalService.php): Handles buyer behavior telemetry.
-*   [StorageUrl.php](file:///c:/laragon/www/LikhangKamay/app/Services/StorageUrl.php): Storage URL resolver service.
+*   [StorageUrl.php](file:///c:/laragon/www/LikhangKamay/app/Services/StorageUrl.php): Storage URL resolver service with `rewriteSupabasePublicUrl()` same-origin `/media/*` Vercel edge proxy normalization.
 *   [HasTransformableImages.php](file:///c:/laragon/www/LikhangKamay/app/Traits/HasTransformableImages.php): Eloquent model trait implementing dynamic Supabase URL transformation for user profiles and product models images.
 *   [HasArtisanSubscriptions.php](file:///c:/laragon/www/LikhangKamay/app/Models/Traits/HasArtisanSubscriptions.php), [HasStaffCapabilities.php](file:///c:/laragon/www/LikhangKamay/app/Models/Traits/HasStaffCapabilities.php), [HasWorkspaceNotifications.php](file:///c:/laragon/www/LikhangKamay/app/Models/Traits/HasWorkspaceNotifications.php), [ManagesStaffAccountFlags.php](file:///c:/laragon/www/LikhangKamay/app/Models/Traits/ManagesStaffAccountFlags.php), [InteractsWithSellerContext.php](file:///c:/laragon/www/LikhangKamay/app/Http/Controllers/Concerns/InteractsWithSellerContext.php): Composable trait utilities separating user membership and staff access responsibilities.
 

@@ -67,6 +67,15 @@
             "dest": "/public/models/$1"
         },
         {
+            "src": "/media/(.*)",
+            "headers": {
+                "cache-control": "public, max-age=86400, stale-while-revalidate=604800",
+                "cdn-cache-control": "public, max-age=86400, stale-while-revalidate=604800",
+                "access-control-allow-origin": "*"
+            },
+            "dest": "https://gejtworzfvhmezqdvqmt.supabase.co/storage/v1/object/public/likhangkamay-media/$1"
+        },
+        {
             "src": "/(.*)",
             "dest": "/api/index.php"
         }
@@ -94,6 +103,7 @@
         "FILESYSTEM_DISK": "s3",
         "PUBLIC_DISK_DRIVER": "s3",
         "PRIVATE_DISK_DRIVER": "s3",
+        "MEDIA_PROXY_PATH": "/media",
         "FILESYSTEM_LOCAL_ROOT": "/tmp/storage/app/private",
         "APP_CONFIG_CACHE": "/tmp/config.php",
         "APP_EVENTS_CACHE": "/tmp/events.php",

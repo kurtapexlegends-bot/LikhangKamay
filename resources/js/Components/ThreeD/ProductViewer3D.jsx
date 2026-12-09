@@ -5,6 +5,7 @@ import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, Stage, Html, useProgress } from '@react-three/drei';
 import GLTFModel from './GLTFModel';
 import StudioEnvironment from './StudioEnvironment';
+import { resolveMediaUrl } from '@/lib/media';
 import { Loader2, Box, RotateCcw, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
 import { ThreeDModelBoundary, ThreeDModelUnavailable } from './ThreeDModelBoundary';
 import CraftDimensionOverlay from './CraftDimensionOverlay';
@@ -119,22 +120,24 @@ export default function ProductViewer3D({
     const [retryNonce, setRetryNonce] = useState(0);
     const controlsRef = useRef(null);
 
+    const normalizedModelUrl = useMemo(() => resolveMediaUrl(modelUrl), [modelUrl]);
+
     const effectiveModelUrl = useMemo(() => {
-        if (!modelUrl) return null;
-        if (retryNonce === 0 || modelUrl.startsWith('blob:') || modelUrl.startsWith('data:')) {
-            return modelUrl;
+        if (!normalizedModelUrl) return null;
+        if (retryNonce === 0 || normalizedModelUrl.startsWith('blob:') || normalizedModelUrl.startsWith('data:')) {
+            return normalizedModelUrl;
         }
-        const sep = modelUrl.includes('?') ? '&' : '?';
-        return `${modelUrl}${sep}_r=${retryNonce}`;
-    }, [modelUrl, retryNonce]);
+        const sep = normalizedModelUrl.includes('?') ? '&' : '?';
+        return `${normalizedModelUrl}${sep}_r=${retryNonce}`;
+    }, [normalizedModelUrl, retryNonce]);
 
     const handleRetry3D = useCallback((boundaryRetry) => {
         GLTFModel.clear(effectiveModelUrl);
-        GLTFModel.clear(modelUrl);
+        GLTFModel.clear(normalizedModelUrl);
         setRetryNonce((prev) => prev + 1);
         setCanvasKey((prev) => prev + 1);
         boundaryRetry?.();
-    }, [effectiveModelUrl, modelUrl]);
+    }, [effectiveModelUrl, normalizedModelUrl]);
 
     const handleCanvasCreated = useCallback(({ gl }) => {
         const handleContextLost = (event) => {
@@ -361,8 +364,9 @@ export default function ProductViewer3D({
 }
 
 export const preloadProduct3D = (url, dracoPath) => {
-    if (url) {
-        GLTFModel.preload(url, dracoPath);
+    const resolved = resolveMediaUrl(url);
+    if (resolved) {
+        GLTFModel.preload(resolved, dracoPath);
     }
 };
 

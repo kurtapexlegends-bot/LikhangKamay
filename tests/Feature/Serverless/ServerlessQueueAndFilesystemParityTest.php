@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Serverless;
 
+use App\Services\StorageUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
@@ -32,8 +33,45 @@ class ServerlessQueueAndFilesystemParityTest extends TestCase
         $env = $vercelConfig['env'] ?? [];
         $this->assertEquals('s3', $env['FILESYSTEM_DISK'] ?? null);
         $this->assertEquals('s3', $env['PUBLIC_DISK_DRIVER'] ?? null);
+        $this->assertEquals('/media', $env['MEDIA_PROXY_PATH'] ?? null);
         $this->assertEquals('database', $env['QUEUE_CONNECTION'] ?? null);
         $this->assertEquals('/tmp/storage/app/private', $env['FILESYSTEM_LOCAL_ROOT'] ?? null);
+
+        // Edge reverse proxy route for public Supabase storage assets (photos + 3D models)
+        $mediaRoute = collect($vercelConfig['routes'] ?? [])
+            ->firstWhere('src', '/media/(.*)');
+        $this->assertIsArray($mediaRoute);
+        $this->assertStringContainsString('supabase.co/storage/v1/object/public/likhangkamay-media/$1', $mediaRoute['dest'] ?? '');
+        $this->assertSame('*', $mediaRoute['headers']['access-control-allow-origin'] ?? null);
+        $this->assertStringContainsString('public', $mediaRoute['headers']['cache-control'] ?? '');
+    }
+
+    /**
+     * Test StorageUrl rewrites Supabase public bucket URLs through the configured same-origin media proxy.
+     */
+    public function test_storage_url_rewrites_supabase_public_urls_when_media_proxy_is_enabled(): void
+    {
+        $directImage = 'https://gejtworzfvhmezqdvqmt.supabase.co/storage/v1/object/public/likhangkamay-media/products/covers/vase.jpg';
+        $directGlb = 'https://gejtworzfvhmezqdvqmt.supabase.co/storage/v1/object/public/likhangkamay-media/products/models/vase.glb';
+        $googleAvatar = 'https://lh3.googleusercontent.com/a/example-avatar';
+
+        Config::set('app.url', 'https://www.likhangkamay.app');
+        Config::set('filesystems.media_proxy_path', '/media');
+        Config::set('filesystems.disks.s3.bucket', 'likhangkamay-media');
+
+        $this->assertSame(
+            'https://www.likhangkamay.app/media/products/covers/vase.jpg',
+            StorageUrl::url($directImage)
+        );
+        $this->assertSame(
+            'https://www.likhangkamay.app/media/products/models/vase.glb',
+            StorageUrl::url($directGlb)
+        );
+        $this->assertSame($googleAvatar, StorageUrl::url($googleAvatar));
+
+        // When media_proxy_path is unset (local dev), direct URLs pass through unchanged
+        Config::set('filesystems.media_proxy_path', null);
+        $this->assertSame($directImage, StorageUrl::url($directImage));
     }
 
     /**
